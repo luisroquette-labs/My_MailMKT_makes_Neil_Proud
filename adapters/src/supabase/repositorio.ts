@@ -23,7 +23,6 @@ export interface ClienteSupabase {
   ): Promise<{ data?: unknown; error: { message: string } | null }>;
 }
 
-// Lista pela metade faria sair e-mail para quem já saiu ou já recebeu: a rodada para.
 function leituraIncompleta(oque: string, erro: { message: string } | null): Error {
   return new Error(`leitura incompleta de ${oque}: ${erro?.message ?? "resposta sem dados"}`);
 }
