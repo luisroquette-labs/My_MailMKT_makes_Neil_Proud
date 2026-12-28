@@ -95,9 +95,18 @@ export function criarAdaptersMemoria(seed?: Seed): {
   };
 
   const repo: RepositorioDeNurture = {
-    async lerLeads({ offset, limite }) {
-      const itens = estado.leads.slice(offset, offset + limite);
-      return { itens, temMais: offset + limite < estado.leads.length, offset };
+    async lerLeads({ offset, limite, filtro }) {
+      const leads = estado.leads.filter((l) => {
+        if (filtro?.segmentos?.length && (!l.segment || !filtro.segmentos.includes(l.segment))) return false;
+        if (filtro?.fontes?.length && (!l.source || !filtro.fontes.includes(l.source))) return false;
+        if (filtro?.criadoAte !== undefined) {
+          const criado = new Date(l.createdAt).getTime();
+          if (!Number.isFinite(criado) || criado > new Date(filtro.criadoAte).getTime()) return false;
+        }
+        return true;
+      });
+      const itens = leads.slice(offset, offset + limite);
+      return { itens, temMais: offset + limite < leads.length, offset };
     },
     async lerSupressoes() {
       return new Set(estado.supressoes);

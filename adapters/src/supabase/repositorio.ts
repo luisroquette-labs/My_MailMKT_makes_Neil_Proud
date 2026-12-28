@@ -6,12 +6,16 @@ import type {
 } from "@mymailmkt/nucleo";
 
 
+interface ConsultaSupabase {
+  range(inicio: number, fim: number): Promise<{ data: unknown[] | null; error: { code?: string; message: string } | null }>;
+  gte(coluna: string, valor: string): ConsultaSupabase;
+  in(coluna: string, valores: string[]): ConsultaSupabase;
+  lte(coluna: string, valor: string): ConsultaSupabase;
+}
+
 export interface ClienteSupabase {
   from(tabela: string): {
-    select(colunas?: string): {
-      range(inicio: number, fim: number): Promise<{ data: unknown[] | null; error: { code?: string; message: string } | null }>;
-      gte(coluna: string, valor: string): { range(inicio: number, fim: number): Promise<{ data: unknown[] | null; error: { code?: string; message: string } | null }> };
-    };
+    select(colunas?: string): ConsultaSupabase;
     insert(linha: unknown): {
       select(colunas: string): { single(): Promise<{ data: unknown | null; error: { code?: string; message: string } | null }> };
       then<T>(onfulfilled?: (v: { data: unknown | null; error: { code?: string; message: string } | null }) => T): Promise<T>;
@@ -29,8 +33,11 @@ export function criarAdapterSupabase(client: ClienteSupabase): {
   eventos: import("@mymailmkt/nucleo").RegistradorDeEventos;
 } {
   const repo: RepositorioDeNurture = {
-    async lerLeads({ offset, limite }) {
-      const q = client.from("nurture_leads").select("*");
+    async lerLeads({ offset, limite, filtro }) {
+      let q = client.from("nurture_leads").select("id,email,name,segment,source,createdAt:created_at");
+      if (filtro?.segmentos?.length) q = q.in("segment", filtro.segmentos.filter(Boolean));
+      if (filtro?.fontes?.length) q = q.in("source", filtro.fontes.filter(Boolean));
+      if (filtro?.criadoAte !== undefined) q = q.lte("created_at", filtro.criadoAte);
       const { data, error } = await q.range(offset, offset + limite - 1);
       if (error || !data) return { itens: [], temMais: false, offset };
       const itens = data as LeadNurture[];
@@ -56,7 +63,7 @@ export function criarAdapterSupabase(client: ClienteSupabase): {
       for (let offset = 0; ; offset += 1000) {
         const { data, error } = await client
           .from("nurture_email_log")
-          .select("*")
+          .select("to_email,email_type,sent_at")
           .gte("sent_at", desde)
           .range(offset, offset + 999);
         if (error || !data || data.length === 0) break;

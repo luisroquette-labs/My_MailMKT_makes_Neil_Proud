@@ -48,9 +48,13 @@ export function criarRunnerMailMkt(opts: {
 
     const supressoes = await deps.repo.lerSupressoes();
 
-    const leads = await lerTodosOsLeads(deps);
-
     for (const campanha of campanhas) {
+      if (!ctx.dry && ctx.fusivel.esgotado()) break;
+
+      const leads = await lerLeadsDaCampanha(deps, campanha, agora);
+      const alvos = candidatos(campanha, leads, agora);
+      if (alvos.length === 0) continue;
+
       const occId = ocorrenciaId(campanha, hora, diaLocalISO);
       const emailType = `mail_mkt_${campanha.slug}_${occId}`;
 
@@ -66,7 +70,6 @@ export function criarRunnerMailMkt(opts: {
         continue;
       }
 
-      const alvos = candidatos(campanha, leads, agora);
       resultado.candidatos += alvos.length;
 
       if (ctx.dry) {
@@ -178,11 +181,23 @@ export function criarRunnerMailMkt(opts: {
   };
 }
 
-async function lerTodosOsLeads(deps: DependenciasDoNucleo) {
+async function lerLeadsDaCampanha(
+  deps: DependenciasDoNucleo,
+  campanha: CampanhaDeMarketing,
+  agora: string,
+) {
+  const publico = campanha.audienceFilter;
+  const filtro = publico ? {
+    segmentos: publico.segmentos,
+    fontes: publico.fontes,
+    ...(publico.idadeMinimaDias !== undefined ? {
+      criadoAte: new Date(new Date(agora).getTime() - publico.idadeMinimaDias * 24 * 60 * 60 * 1000).toISOString(),
+    } : {}),
+  } : undefined;
   const todos = [];
   let offset = 0;
   for (;;) {
-    const pagina = await deps.repo.lerLeads({ offset, limite: 1000 });
+    const pagina = await deps.repo.lerLeads({ offset, limite: 1000, filtro });
     todos.push(...pagina.itens);
     if (!pagina.temMais) break;
     offset = pagina.offset + pagina.itens.length;

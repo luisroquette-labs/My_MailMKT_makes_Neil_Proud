@@ -9,8 +9,94 @@ import {
 } from "@mymailmkt/nucleo";
 import type { CampanhaDeMarketing } from "./cadencia";
 import type { IntegracaoDeTracking } from "@mymailmkt/integracoes";
+import { criarIntegracaoDeTracking } from "@mymailmkt/integracoes";
 
 const AGORA = "2026-08-18T10:00:00-03:00";
+
+describe("regressões de leitura e preparação por campanha", () => {
+  function preparar(campanhas: CampanhaDeMarketing[]) {
+    const salvarLink = vi.fn(async () => ({ ok: true as const }));
+    const atualizarLink = vi.fn(async () => {});
+    const lerConteudo = vi.fn(async () => ({
+      ...conteudo,
+      corpo: '<p>Leia <a href="https://example.invalid/artigo">o artigo</a>.</p>',
+    }));
+    const runner = criarRunnerMailMkt({
+      lerCampanhasAtivas: async () => campanhas,
+      lerConteudo,
+      tracking: criarIntegracaoDeTracking({ siteUrl: "https://example.invalid", salvarLink, atualizarLink }, () => {}),
+      siteUrl: "https://example.invalid",
+      montarUrlDescadastro: () => "https://example.invalid/sair",
+    });
+    return { runner, lerConteudo, salvarLink, atualizarLink };
+  }
+
+  it("zero candidatos não lê conteúdo nem grava links", async () => {
+    const { deps, estado } = criarAdaptersMemoria();
+    const { runner, lerConteudo, salvarLink, atualizarLink } = preparar([
+      campanhaAtiva({ audienceFilter: { segmentos: ["ausente"] } }),
+    ]);
+    const r = await runner(deps, ctx(carregarEstadoThrottle([], CONFIG_PADRAO.throttle, AGORA)));
+    expect(r.candidatos).toBe(0);
+    expect(lerConteudo).not.toHaveBeenCalled();
+    expect(salvarLink).not.toHaveBeenCalled();
+    expect(atualizarLink).not.toHaveBeenCalled();
+    expect(estado.enviados).toEqual([]);
+  });
+
+  it("fusível já esgotado não lê conteúdo nem grava links", async () => {
+    const { deps } = criarAdaptersMemoria();
+    const { runner, lerConteudo, salvarLink } = preparar([campanhaAtiva()]);
+    await runner(deps, {
+      ...ctx(carregarEstadoThrottle([], CONFIG_PADRAO.throttle, AGORA)),
+      fusivel: { esgotado: () => true, consumir: () => false },
+    });
+    expect(lerConteudo).not.toHaveBeenCalled();
+    expect(salvarLink).not.toHaveBeenCalled();
+  });
+
+  it("fusível consumido pela primeira campanha impede preparar a segunda", async () => {
+    const { deps, estado } = criarAdaptersMemoria();
+    const { runner, lerConteudo, salvarLink } = preparar([
+      campanhaAtiva(), campanhaAtiva({ id: "c2", slug: "segunda" }),
+    ]);
+    let restante = 1;
+    const r = await runner(deps, {
+      ...ctx(carregarEstadoThrottle([], CONFIG_PADRAO.throttle, AGORA)),
+      fusivel: { esgotado: () => restante === 0, consumir: () => restante-- > 0 },
+    });
+    expect(r.enviados).toBe(1);
+    expect(estado.enviados).toHaveLength(1);
+    expect(lerConteudo).toHaveBeenCalledTimes(1);
+    expect(salvarLink).toHaveBeenCalledTimes(2);
+  });
+
+  it("preserva públicos distintos, sobrepostos e sem filtro em todas as páginas", async () => {
+    const { deps, estado } = criarAdaptersMemoria();
+    const modelo = estado.leads[0]!;
+    estado.leads = Array.from({ length: 1001 }, (_, i) => ({
+      ...modelo, id: `teste-${i}`, email: [`teste-${i}`, "example.invalid"].join("@"),
+    }));
+    estado.leads.push({ ...modelo, id: "outro", email: ["outro", "example.invalid"].join("@"), segment: "outro" });
+    const lerLeads = vi.spyOn(deps.repo, "lerLeads");
+    const filtro = { segmentos: ["empresa"], fontes: ["lp-kit"], idadeMinimaDias: 2 };
+    const { runner } = preparar([
+      campanhaAtiva({ audienceFilter: filtro }),
+      campanhaAtiva({ id: "c2", slug: "segunda", audienceFilter: { segmentos: ["outro"] } }),
+      campanhaAtiva({ id: "c3", slug: "terceira", throttleExempt: true }),
+    ]);
+    const r = await runner(deps, ctx(carregarEstadoThrottle([], CONFIG_PADRAO.throttle, AGORA)));
+    expect(r.enviados).toBe(2004);
+    expect(estado.enviados).toHaveLength(2004);
+    expect(lerLeads.mock.calls.map(([opcoes]) => opcoes)).toEqual([
+      { offset: 0, limite: 1000, filtro: { segmentos: ["empresa"], fontes: ["lp-kit"], criadoAte: "2026-08-16T13:00:00.000Z" } },
+      { offset: 1000, limite: 1000, filtro: { segmentos: ["empresa"], fontes: ["lp-kit"], criadoAte: "2026-08-16T13:00:00.000Z" } },
+      { offset: 0, limite: 1000, filtro: { segmentos: ["outro"] } },
+      { offset: 0, limite: 1000, filtro: undefined },
+      { offset: 1000, limite: 1000, filtro: undefined },
+    ]);
+  });
+});
 
 function campanhaAtiva(parcial: Partial<CampanhaDeMarketing> = {}): CampanhaDeMarketing {
   return {

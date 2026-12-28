@@ -60,7 +60,11 @@ export interface Relogio {
 }
 
 export interface RepositorioDeNurture {
-  lerLeads(opts: { offset: number; limite: number }): Promise<Pagina<LeadNurture>>;
+  lerLeads(opts: {
+    offset: number;
+    limite: number;
+    filtro?: { segmentos?: string[]; fontes?: string[]; criadoAte?: string };
+  }): Promise<Pagina<LeadNurture>>;
   lerSupressoes(): Promise<Set<string>>;
   lerLogDeEnvio(opts: { desde: string }): Promise<LinhaLogDeEnvio[]>;
   reservarNoLog(r: ReservaLog): Promise<ResultadoReserva>;

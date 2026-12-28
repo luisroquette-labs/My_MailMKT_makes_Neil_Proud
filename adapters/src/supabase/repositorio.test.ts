@@ -6,10 +6,13 @@ function clientFake(comportamento: {
   insertError?: { code?: string; message: string } | null;
 }) {
   const range = vi.fn(comportamento.range ?? (() => ({ data: [], error: null })));
-  const select = vi.fn(() => ({
+  const consulta = {
     range,
-    gte: vi.fn(() => ({ range })),
-  }));
+    gte: vi.fn(() => consulta),
+    in: vi.fn(() => consulta),
+    lte: vi.fn(() => consulta),
+  };
+  const select = vi.fn(() => consulta);
   const client = {
     from: vi.fn((tabela: string) => ({
       select: select,
@@ -23,10 +26,53 @@ function clientFake(comportamento: {
     })),
     rpc: vi.fn(async () => ({ error: null })),
   } as unknown as ClienteSupabase;
-  return { client, range };
+  return { client, range, select, consulta };
 }
 
 describe("adapter supabase", () => {
+  it("projeta os campos dos leads e aplica o público antes de paginar", async () => {
+    const { client, select, consulta, range } = clientFake({});
+    const { repo } = criarAdapterSupabase(client);
+    const filtro = {
+      segmentos: ["empresa"], fontes: ["lp-kit"], criadoAte: "2026-08-15T13:00:00.000Z",
+    };
+    for (const offset of [0, 1000]) {
+      await repo.lerLeads({ offset, limite: 1000, filtro });
+    }
+    expect(select).toHaveBeenNthCalledWith(1, "id,email,name,segment,source,createdAt:created_at");
+    expect(consulta.in.mock.calls).toEqual([
+      ["segment", ["empresa"]], ["source", ["lp-kit"]],
+      ["segment", ["empresa"]], ["source", ["lp-kit"]],
+    ]);
+    expect(consulta.lte).toHaveBeenCalledTimes(2);
+    expect(consulta.lte).toHaveBeenLastCalledWith("created_at", filtro.criadoAte);
+    expect(consulta.lte.mock.invocationCallOrder[0]).toBeLessThan(range.mock.invocationCallOrder[0]!);
+    expect(range).toHaveBeenLastCalledWith(1000, 1999);
+  });
+
+  it("listas de público vazias não restringem a consulta", async () => {
+    const { client, consulta } = clientFake({});
+    await criarAdapterSupabase(client).repo.lerLeads({
+      offset: 0, limite: 10, filtro: { segmentos: [], fontes: [] },
+    });
+    expect(consulta.in).not.toHaveBeenCalled();
+    expect(consulta.lte).not.toHaveBeenCalled();
+  });
+
+  it("histórico projeta só o contrato e mantém data, paginação e mapeamento", async () => {
+    const linha = { to_email: "", email_type: "teste", sent_at: "2026-08-18T13:00:00Z" };
+    const { client, select, consulta, range } = clientFake({
+      range: (inicio) => ({ data: Array.from({ length: inicio === 0 ? 1000 : 1 }, () => linha), error: null }),
+    });
+    const desde = "2026-08-17T13:00:00Z";
+    const log = await criarAdapterSupabase(client).repo.lerLogDeEnvio({ desde });
+    expect(select.mock.calls).toEqual([["to_email,email_type,sent_at"], ["to_email,email_type,sent_at"]]);
+    expect(consulta.gte).toHaveBeenCalledWith("sent_at", desde);
+    expect(range.mock.calls).toEqual([[0, 999], [1000, 1999]]);
+    expect(log).toHaveLength(1001);
+    expect(log[1000]).toEqual({ email: linha.to_email, emailType: linha.email_type, sentAt: linha.sent_at });
+  });
+
   it("lerLeads usa range() paginado — nunca select cru", async () => {
     const { client, range } = clientFake({});
     const { repo } = criarAdapterSupabase(client);
