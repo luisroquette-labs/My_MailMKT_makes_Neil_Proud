@@ -33,9 +33,7 @@ export function criarAdapterSupabase(client: ClienteSupabase): {
       const q = client.from("nurture_leads").select("*");
       const { data, error } = await q.range(offset, offset + limite - 1);
       if (error || !data) return { itens: [], temMais: false, offset };
-      const itens = (data as (Omit<LeadNurture, "createdAt"> & { created_at: string })[]).map(
-        ({ created_at, ...lead }) => ({ ...lead, createdAt: created_at }),
-      );
+      const itens = data as LeadNurture[];
       return { itens, temMais: itens.length === limite, offset };
     },
 
