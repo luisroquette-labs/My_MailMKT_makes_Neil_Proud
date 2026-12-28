@@ -10,6 +10,10 @@ describe("SEQUENCIA_25_DIAS", () => {
     expect(dias).toEqual([...dias].sort((a, b) => a - b));
   });
 
+  it("dias exatos da tabela D+0..D+25", () => {
+    expect(SEQUENCIA_25_DIAS.map((p) => p.dia)).toEqual([0, 1, 3, 5, 7, 9, 12, 14, 18, 25]);
+  });
+
   it("formatos alternam lesson/letter/echo — nunca dez variações do mesmo e-mail de venda", () => {
     const formatos = new Set(SEQUENCIA_25_DIAS.map((p) => p.formato));
     expect(formatos).toEqual(new Set(FORMATOS_PERMITIDOS));
