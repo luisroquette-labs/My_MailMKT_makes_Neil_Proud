@@ -90,6 +90,23 @@ describe("adapter supabase", () => {
     await expect(repo.lerLogDeEnvio({ desde: "2026-08-17T00:00:00Z" })).rejects.toThrow("leitura incompleta de histórico");
   });
 
+  it("erro de leitura mostra só o código, sem o texto da resposta", async () => {
+    const { client } = clientFake({
+      range: () => ({ data: null, error: { code: "57014", message: '[{"email":"a@x.com"' } }),
+    });
+    const { repo } = criarAdapterSupabase(client);
+    const leituras = [
+      () => repo.lerSupressoes(),
+      () => repo.lerLogDeEnvio({ desde: "2026-08-17T00:00:00Z" }),
+      () => repo.lerLeads({ offset: 0, limite: 1000 }),
+    ];
+    for (const ler of leituras) {
+      const erro = await ler().then(() => null, (e: Error) => e);
+      expect(erro?.message).toContain("57014");
+      expect(erro?.message).not.toContain("a@x.com");
+    }
+  });
+
   it("leads: erro na segunda página interrompe", async () => {
     const { client } = clientFake({ range: falhaNaSegundaPagina({ id: "l1", email: "a@x.com" }) });
     const { repo } = criarAdapterSupabase(client);

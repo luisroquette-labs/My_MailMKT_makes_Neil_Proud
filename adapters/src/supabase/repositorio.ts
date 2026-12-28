@@ -23,8 +23,8 @@ export interface ClienteSupabase {
   ): Promise<{ data?: unknown; error: { message: string } | null }>;
 }
 
-function leituraIncompleta(oque: string, erro: { message: string } | null): Error {
-  return new Error(`leitura incompleta de ${oque}: ${erro?.message ?? "resposta sem dados"}`);
+function leituraIncompleta(oque: string, erro: { code?: string } | null): Error {
+  return new Error(`leitura incompleta de ${oque} (código ${erro?.code || "sem código"})`);
 }
 
 export function criarAdapterSupabase(client: ClienteSupabase): {
