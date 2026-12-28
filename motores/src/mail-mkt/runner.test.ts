@@ -108,6 +108,32 @@ describe("regressões de leitura e preparação por campanha", () => {
     expect(atualizarLink).not.toHaveBeenCalled();
   });
 
+  it("falha ao ler os leads pula só aquela campanha", async () => {
+    const { deps, estado } = criarAdaptersMemoria();
+    estado.leads = estado.leads.map((lead) => ({ ...lead, segment: "empresa" }));
+    const lerOriginal = deps.repo.lerLeads;
+    vi.spyOn(deps.repo, "lerLeads").mockImplementation(async (opcoes) => {
+      if (opcoes.filtro?.segmentos?.includes("falha")) throw new Error("texto da resposta");
+      return lerOriginal(opcoes);
+    });
+    const { runner } = preparar([
+      campanhaAtiva({ throttleExempt: true }),
+      campanhaAtiva({ id: "c2", slug: "segunda", audienceFilter: { segmentos: ["falha"] } }),
+      campanhaAtiva({ id: "c3", slug: "terceira", audienceFilter: { segmentos: ["empresa"] }, throttleExempt: true }),
+    ]);
+    const r = await runner(deps, ctx(carregarEstadoThrottle([], CONFIG_PADRAO.throttle, AGORA)));
+    expect(r.enviados).toBe(estado.leads.length * 2);
+    expect(r.falhas).toEqual([{ email: "segunda", erro: "leitura de leads falhou" }]);
+  });
+
+  it("falha ao ler os descadastros para a rodada sem enviar", async () => {
+    const { deps, estado } = criarAdaptersMemoria();
+    vi.spyOn(deps.repo, "lerSupressoes").mockRejectedValue(new Error("falha"));
+    const { runner } = preparar([campanhaAtiva()]);
+    await expect(runner(deps, ctx(carregarEstadoThrottle([], CONFIG_PADRAO.throttle, AGORA)))).rejects.toThrow("falha");
+    expect(estado.enviados).toEqual([]);
+  });
+
   it("fusível já esgotado não lê conteúdo nem grava links", async () => {
     const { deps } = criarAdaptersMemoria();
     const { runner, lerConteudo, salvarLink } = preparar([campanhaAtiva()]);

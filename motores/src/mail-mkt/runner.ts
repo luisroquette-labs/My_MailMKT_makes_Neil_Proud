@@ -56,7 +56,15 @@ export function criarRunnerMailMkt(opts: {
       const chaveFiltro = JSON.stringify(campanha.audienceFilter ?? null);
       let leads = leadsPorFiltro.get(chaveFiltro);
       if (!leads) {
-        leads = await lerLeadsDaCampanha(deps, campanha, agora);
+        try {
+          leads = await lerLeadsDaCampanha(deps, campanha, agora);
+        } catch {
+          deps.log("[mail-mkt] leitura de leads falhou — campanha pulada", {
+            campanha: campanha.slug,
+          });
+          resultado.falhas.push({ email: campanha.slug, erro: "leitura de leads falhou" });
+          continue;
+        }
         leadsPorFiltro.set(chaveFiltro, leads);
       }
       const alvos = candidatos(campanha, leads, agora);
