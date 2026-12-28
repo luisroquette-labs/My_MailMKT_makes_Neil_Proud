@@ -28,6 +28,13 @@ describe("enviador resend", () => {
     expect(headers["List-Unsubscribe-Post"]).toBe("List-Unsubscribe=One-Click");
   });
 
+  it("REGRESSÃO: a chave de idempotência chega ao Resend", async () => {
+    const send = vi.fn(async (..._args: unknown[]) => ({ id: "x" }));
+    const env = criarEnviadorResend({ ...opts, cliente: clienteCom(send) });
+    await env.enviar(email);
+    expect(send.mock.calls[0]![1]).toEqual({ idempotencyKey: "k" });
+  });
+
   it("erro 400 → falhaDefinitiva", async () => {
     const env = criarEnviadorResend({
       ...opts,

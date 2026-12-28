@@ -25,7 +25,7 @@ function fakeFila(): FilaOutbox & { reservas: string[]; concluidas: string[]; li
     concluidas: [],
     liberadas: [],
     async reivindicar() {
-      return null;
+      return email;
     },
     async listarPendentes() {
       return [];
@@ -86,6 +86,29 @@ describe("enviarComOutbox", () => {
     const r = await enviarComOutbox({ fila, enviador, log }, email);
     expect(r.resultado).toBe("sem_fila");
     expect(enviador.enviar).not.toHaveBeenCalled();
+  });
+
+  it("REGRESSÃO: reivindica após reservar e antes do primeiro envio", async () => {
+    const ordem: string[] = [];
+    const fila = fakeFila();
+    fila.reservar = async () => { ordem.push("reservar"); return true; };
+    fila.reivindicar = async (k) => { ordem.push(`reivindicar:${k}`); return email; };
+    const enviador: EnviadorDeEmail = {
+      async enviar() { ordem.push("enviar"); return "ambiguo"; },
+    };
+    await enviarComOutbox({ fila, enviador, log }, email);
+    expect(ordem).toEqual(["reservar", "reivindicar:k1", "enviar"]);
+  });
+
+  it("REGRESSÃO: reivindicação nula ⇒ enviador nunca chamado", async () => {
+    const fila = fakeFila();
+    fila.reivindicar = async () => null;
+    const enviador = { enviar: vi.fn(async () => "entregue" as const) };
+    const r = await enviarComOutbox({ fila, enviador, log }, email);
+    expect(r.resultado).toBe("sem_fila");
+    expect(enviador.enviar).not.toHaveBeenCalled();
+    expect(fila.concluidas).toEqual([]);
+    expect(fila.liberadas).toEqual([]);
   });
 
   it("constantes de fidelidade", () => {

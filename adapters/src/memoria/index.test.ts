@@ -30,6 +30,24 @@ describe("adapters memoria", () => {
     expect(e2.fila.concluidas).toEqual(["k2"]);
   });
 
+  it("REGRESSÃO: removerOrfas respeita o corte e preserva tentadas, concluídas e liberadas", async () => {
+    const { deps, estado } = criarAdaptersMemoria();
+    const reservar = (idempotencyKey: string) =>
+      deps.fila.reservar({
+        to: "a@x.com", subject: "s", html: "<p>x</p>", emailType: "mail_mkt", idempotencyKey,
+      });
+    deps.relogio.agoraIso = () => "2026-08-18T08:00:00-03:00";
+    for (const k of ["orfa", "tentada", "concluida", "liberada"]) await reservar(k);
+    await deps.fila.reivindicar("tentada");
+    await deps.fila.concluir("concluida");
+    await deps.fila.liberar("liberada");
+    deps.relogio.agoraIso = () => "2026-08-18T09:30:00-03:00";
+    await reservar("recente");
+
+    expect(await deps.fila.removerOrfas("2026-08-18T12:00:00.000Z")).toBe(1);
+    expect(estado.fila.reservadas).toEqual(["tentada", "concluida", "liberada", "recente"]);
+  });
+
   it("enviador registra em enviados[]", async () => {
     const { deps, estado } = criarAdaptersMemoria();
     const r = await deps.enviador.enviar({
