@@ -20,6 +20,18 @@ describe("montarSlug", () => {
     expect(slug.endsWith("-")).toBe(false);
     expect(slug.startsWith(SLUG_PREFIX)).toBe(true);
   });
+  it("preserva finais diferentes quando o prefixo longo é igual", () => {
+    const prefixo = "campanha-" + "x".repeat(100);
+    const primeiro = montarSlug(`${prefixo}-destino-a`);
+    const segundo = montarSlug(`${prefixo}-destino-b`);
+    expect(primeiro).not.toBe(segundo);
+    expect(primeiro.endsWith("-destino-a")).toBe(true);
+    expect(segundo.endsWith("-destino-b")).toBe(true);
+    for (const slug of [primeiro, segundo]) {
+      expect(slug.length).toBeLessThanOrEqual(80);
+      expect(slug.startsWith(SLUG_PREFIX)).toBe(true);
+    }
+  });
 });
 
 describe("montarUtmCampaign", () => {
