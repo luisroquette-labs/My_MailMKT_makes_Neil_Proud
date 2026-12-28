@@ -1,11 +1,13 @@
-import { describe, it, expect, vi } from "vitest";
+import { beforeEach, describe, it, expect, vi } from "vitest";
 import { criarRunnerMailMkt, type ConteudoDeEmail } from "./runner";
 import { criarAdaptersMemoria } from "@mymailmkt/adapters";
 import {
   carregarEstadoThrottle,
+  rodarDispatcher,
   CONFIG_PADRAO,
   type DependenciasDoNucleo,
   type EstadoThrottle,
+  type RunnerDeMotor,
 } from "@mymailmkt/nucleo";
 import type { CampanhaDeMarketing } from "./cadencia";
 import type { IntegracaoDeTracking } from "@mymailmkt/integracoes";
@@ -53,6 +55,10 @@ const trackingOk: IntegracaoDeTracking = {
   registrarClique: vi.fn(async () => {}),
 };
 
+beforeEach(() => {
+  vi.clearAllMocks();
+});
+
 function ctx(throttle: EstadoThrottle) {
   return {
     config: CONFIG_PADRAO,
@@ -64,6 +70,34 @@ function ctx(throttle: EstadoThrottle) {
 }
 
 describe("runner mail mkt", () => {
+  it("dispatcher limita o motor real a um envio entre três leads elegíveis", async () => {
+    const { deps, estado } = criarAdaptersMemoria();
+    const enviar = vi.spyOn(deps.enviador, "enviar");
+    const runner = criarRunnerMailMkt({
+      lerCampanhasAtivas: async () => [campanhaAtiva()],
+      lerConteudo: async () => conteudo,
+      tracking: trackingOk,
+      siteUrl: "https://exemplo.com.br",
+      montarUrlDescadastro: (email: string) => `https://exemplo.com.br/unsubscribe?token=${email}`,
+    });
+    const naoAgendado = vi.fn<RunnerDeMotor>();
+    const motores = {
+      mail_mkt: runner,
+      esteira: naoAgendado,
+      lancamento: naoAgendado,
+      digest: naoAgendado,
+      video_digest: naoAgendado,
+    };
+    const config = { ...CONFIG_PADRAO, fusivel: { email: 1 } };
+    const r = await rodarDispatcher(deps, config, motores, { motor: "mail_mkt" });
+
+    expect(r.resultados).toMatchObject([{ motor: "mail_mkt", candidatos: 3, enviados: 1 }]);
+    expect(enviar).toHaveBeenCalledTimes(1);
+    expect(estado.enviados).toHaveLength(1);
+    expect(estado.logDeEnvio).toHaveLength(1);
+    expect(naoAgendado).not.toHaveBeenCalled();
+  });
+
   it("e2e feliz: 3 leads do seed, 3 enviados, 1 tracking por ocorrência", async () => {
     const { deps, estado } = criarAdaptersMemoria();
     const runner = criarRunnerMailMkt({

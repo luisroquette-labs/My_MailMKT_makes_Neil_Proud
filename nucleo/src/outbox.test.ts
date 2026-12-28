@@ -96,6 +96,28 @@ describe("enviarComOutbox", () => {
 });
 
 describe("REGRESSÃO review T20 — retomada e dead-letter", () => {
+  it("tentativa há uma hora não reivindica nem envia pendente abaixo de 23 horas", async () => {
+    const fila = fakeFila();
+    fila.listarPendentes = vi.fn(async () => [{
+      idempotencyKey: email.idempotencyKey,
+      email,
+      criadoEm: "2026-08-18T08:00:00-03:00",
+      ultimaTentativaEm: "2026-08-18T09:00:00-03:00",
+    }]);
+    fila.reivindicar = vi.fn(async () => email);
+    fila.descartar = vi.fn(async () => {});
+    const enviador = { enviar: vi.fn(async () => "entregue" as const) };
+    const repoFake = { lerSupressoes: vi.fn(async () => new Set<string>()) };
+    const depsFake = { fila, enviador, log, repo: repoFake as never, eventos: {} as never, relogio: {} as never };
+
+    const r = await retomarEmailsPendentes(depsFake, AGORA);
+
+    expect(r).toEqual({ retomadas: 0, deadLetters: 0 });
+    expect(fila.reivindicar).not.toHaveBeenCalled();
+    expect(enviador.enviar).not.toHaveBeenCalled();
+    expect(fila.descartar).not.toHaveBeenCalled();
+  });
+
   it("pendente recente é reivindicado, enviado e concluído", async () => {
     const fila = {
       reservar: vi.fn(async () => true),
