@@ -105,7 +105,6 @@ describe("REGRESSÃO review T20 — retomada e dead-letter", () => {
       listarPendentes: vi.fn(async () => [
         {
           idempotencyKey: "k1",
-          email,
           criadoEm: "2026-08-18T09:00:00-03:00",
           ultimaTentativaEm: null,
         },
@@ -120,6 +119,7 @@ describe("REGRESSÃO review T20 — retomada e dead-letter", () => {
     expect(retomadas).toBe(1);
     expect(deadLetters).toBe(0);
     expect(fila.reivindicar).toHaveBeenCalledWith("k1");
+    expect(enviador.enviar).toHaveBeenCalledWith(email);
     expect(fila.concluir).toHaveBeenCalledWith("k1");
   });
 
@@ -132,7 +132,6 @@ describe("REGRESSÃO review T20 — retomada e dead-letter", () => {
       listarPendentes: vi.fn(async () => [
         {
           idempotencyKey: "k-velha",
-          email,
           criadoEm: "2026-08-16T09:00:00-03:00", // >23h antes de AGORA
           ultimaTentativaEm: "2026-08-16T09:05:00-03:00",
         },

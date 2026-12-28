@@ -68,7 +68,6 @@ export interface RepositorioDeNurture {
 
 export interface PendenciaDaFila {
   idempotencyKey: string;
-  email: EmailParaEnviar;
   criadoEm: string;
   ultimaTentativaEm: string | null;
 }

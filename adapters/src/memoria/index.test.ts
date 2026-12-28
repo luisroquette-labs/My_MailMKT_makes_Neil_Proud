@@ -2,6 +2,21 @@ import { describe, it, expect } from "vitest";
 import { criarAdaptersMemoria } from "./index";
 
 describe("adapters memoria", () => {
+  it("lista somente metadados e preserva o conteúdo para reivindicar", async () => {
+    const { deps } = criarAdaptersMemoria({});
+    const conteudo = {
+      to: "", subject: "", html: "<p>conteudo sintetico</p>",
+      emailType: "teste", idempotencyKey: "pendente",
+    };
+    await deps.fila.reservar(conteudo);
+    expect(await deps.fila.listarPendentes()).toStrictEqual([{
+      idempotencyKey: "pendente",
+      criadoEm: deps.relogio.agoraIso(),
+      ultimaTentativaEm: null,
+    }]);
+    expect(await deps.fila.reivindicar("pendente")).toEqual(conteudo);
+  });
+
   it("lerLeads é paginado e preserva ordem do seed", async () => {
     const { deps } = criarAdaptersMemoria();
     const p1 = await deps.repo.lerLeads({ offset: 0, limite: 2 });

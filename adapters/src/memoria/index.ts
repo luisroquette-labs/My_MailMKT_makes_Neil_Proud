@@ -149,9 +149,6 @@ export function criarAdaptersMemoria(seed?: Seed): {
         )
         .map((k) => ({
           idempotencyKey: k,
-          email: estado.fila.argumentos.get(k) ?? {
-            to: "", subject: "", html: "", emailType: "desconhecido", idempotencyKey: k,
-          },
           criadoEm: AGORA_FIXA,
           ultimaTentativaEm: estado.fila.tentativas.get(k) ?? null,
         }));
