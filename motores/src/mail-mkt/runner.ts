@@ -6,7 +6,7 @@ import type {
 } from "@mymailmkt/nucleo";
 import { enviarComOutbox, podeReceber, aplicarEnvio, avaliarCopy } from "@mymailmkt/nucleo";
 import type { IntegracaoDeTracking } from "@mymailmkt/integracoes";
-import { embrulharLinksDoHtml, hashCurtoDestino } from "@mymailmkt/integracoes";
+import { coletarLinksDoHtml, embrulharLinksDoHtml, hashCurtoDestino } from "@mymailmkt/integracoes";
 import { estaAtivaNaHora, ocorrenciaId, candidatos, type CampanhaDeMarketing } from "./cadencia";
 
 
@@ -94,7 +94,7 @@ export function criarRunnerMailMkt(opts: {
         });
       }
 
-      const urlsDoCorpo = coletarHrefs(content.corpo);
+      const urlsDoCorpo = coletarLinksDoHtml(content.corpo);
       const mapaDoCorpo = new Map<string, string>();
       for (const url of urlsDoCorpo) {
         try {
@@ -188,17 +188,6 @@ async function lerTodosOsLeads(deps: DependenciasDoNucleo) {
     offset = pagina.offset + pagina.itens.length;
   }
   return todos;
-}
-
-function coletarHrefs(html: string): string[] {
-  const hrefs = new Set<string>();
-  const re = /<a\b[^>]*href=(?:"([^"]*)"|'([^']*)')/gi;
-  for (const m of html.matchAll(re)) {
-    const url = (m[1] ?? m[2] ?? "").trim();
-    if (!url) continue;
-    if (!/^mailto:/i.test(url) && !/\/unsubscribe/i.test(url)) hrefs.add(url);
-  }
-  return [...hrefs];
 }
 
 function renderEmail(
