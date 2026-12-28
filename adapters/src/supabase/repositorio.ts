@@ -140,17 +140,22 @@ export function criarAdapterSupabase(client: ClienteSupabase): {
   const eventos: import("@mymailmkt/nucleo").RegistradorDeEventos = {
     async registrar(ev) {
       try {
-        await client.from("nurture_email_events").insert({
+        const { error } = await client.from("nurture_email_events").insert({
           email: ev.email,
           email_type: ev.emailType,
           ...(ev.tipo === "abertura" ? { opened_at: ev.em } : {}),
           ...(ev.tipo === "clique" ? { clicked_at: ev.em, last_click_url: ev.url } : {}),
         });
-      } catch {
-        // swallow — analytics is observability, not delivery
+        if (error) registrarFalhaDeEvento(ev.tipo, error.code ?? error.message);
+      } catch (erro) {
+        registrarFalhaDeEvento(ev.tipo, erro instanceof Error ? erro.message : String(erro));
       }
     },
   };
 
   return { repo, fila, eventos };
+}
+
+function registrarFalhaDeEvento(tipo: string, motivo: string): void {
+  console.error("[eventos] gravação falhou — envio não é afetado", { tipo, motivo });
 }

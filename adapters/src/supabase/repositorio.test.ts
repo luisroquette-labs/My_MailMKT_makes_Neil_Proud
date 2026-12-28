@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, it, expect, vi } from "vitest";
 import { criarAdapterSupabase, type ClienteSupabase } from "./repositorio";
 
@@ -25,6 +26,39 @@ function clientFake(comportamento: {
   } as unknown as ClienteSupabase;
   return { client, range };
 }
+
+describe("eventos de e-mail", () => {
+  const evento = { tipo: "clique" as const, email: "a@x.com", emailType: "t", url: "https://exemplo.com.br", em: "2026-08-18T10:00:00Z" };
+
+  it("schema gera o id do evento, em banco novo e em banco já criado", () => {
+    const schema = readFileSync(new URL("./schema.sql", import.meta.url), "utf8");
+    expect(schema).toMatch(/nurture_email_events \(\s+id uuid primary key default gen_random_uuid\(\)/);
+    expect(schema).toContain("alter table public.nurture_email_events alter column id set default gen_random_uuid();");
+  });
+
+  it("erro devolvido pelo banco é registrado sem lançar e sem expor o e-mail", async () => {
+    const erros = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const { client } = clientFake({ insertError: { code: "23502", message: "null value in column id" } });
+      await criarAdapterSupabase(client).eventos.registrar(evento);
+      expect(erros).toHaveBeenCalledTimes(1);
+      expect(JSON.stringify(erros.mock.calls)).toContain("23502");
+      expect(JSON.stringify(erros.mock.calls)).not.toContain("a@x.com");
+    } finally {
+      erros.mockRestore();
+    }
+  });
+
+  it("evento gravado não registra erro", async () => {
+    const erros = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      await criarAdapterSupabase(clientFake({}).client).eventos.registrar(evento);
+      expect(erros).toHaveBeenCalledTimes(0);
+    } finally {
+      erros.mockRestore();
+    }
+  });
+});
 
 describe("adapter supabase", () => {
   it("lerLeads usa range() paginado — nunca select cru", async () => {
