@@ -39,6 +39,9 @@ describe("montarUtmCampaign", () => {
     const u = montarUtmCampaign("marketing-40");
     expect(u).toBe("mailmkt_marketing-40");
     expect(u.length).toBeLessThanOrEqual(120);
+    const longo = montarUtmCampaign("Á".repeat(130));
+    expect(longo).toBe(`mailmkt_${"a".repeat(112)}`);
+    expect(longo.length).toBe(120);
   });
 });
 
