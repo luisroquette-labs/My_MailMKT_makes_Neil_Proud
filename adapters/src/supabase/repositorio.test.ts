@@ -27,6 +27,27 @@ function clientFake(comportamento: {
 }
 
 describe("adapter supabase", () => {
+  it("lista somente metadados e obtém o conteúdo na reivindicação", async () => {
+    const { client } = clientFake({});
+    const conteudo = { html: "<p>conteudo sintetico</p>" };
+    vi.mocked(client.rpc).mockResolvedValueOnce({
+      data: [{
+        idempotency_key: "pendente",
+        email_args: conteudo,
+        created_at: "2026-08-18T10:00:00Z",
+        last_attempt_at: null,
+      }],
+      error: null,
+    }).mockResolvedValueOnce({ data: conteudo, error: null });
+    const { fila } = criarAdapterSupabase(client);
+    expect(await fila.listarPendentes()).toStrictEqual([{
+      idempotencyKey: "pendente",
+      criadoEm: "2026-08-18T10:00:00Z",
+      ultimaTentativaEm: null,
+    }]);
+    expect(await fila.reivindicar("pendente")).toEqual(conteudo);
+  });
+
   it("lerLeads usa range() paginado — nunca select cru", async () => {
     const { client, range } = clientFake({});
     const { repo } = criarAdapterSupabase(client);

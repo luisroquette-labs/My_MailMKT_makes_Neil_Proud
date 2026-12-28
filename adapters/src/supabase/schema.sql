@@ -22,6 +22,7 @@ create table if not exists public.nurture_email_log (
   constraint nurture_email_log_unique unique (to_email, email_type)
 );
 create index if not exists nurture_email_log_sent_at_idx on public.nurture_email_log (sent_at);
+create index if not exists nurture_email_log_lead_id_idx on public.nurture_email_log (lead_id);
 create table if not exists public.nurture_suppressions (
   email text primary key check (email = lower(email)),
   reason text not null,
@@ -123,7 +124,7 @@ create or replace function public.complete_nurture_email_outbox(
 ) returns void language plpgsql security definer set search_path = public as $$
 begin
   update public.nurture_email_outbox
-     set sent_at = now(), resend_id = p_resend_id
+     set sent_at = now(), resend_id = p_resend_id, email_args = email_args - 'html'
    where idempotency_key = p_idempotency_key;
 end $$;
 
@@ -150,12 +151,13 @@ begin
      returning email_args into v_email_args;
   return v_email_args;
 end $$;
+drop function if exists public.list_nurture_email_outbox_pending();
 create or replace function public.list_nurture_email_outbox_pending()
 returns table (
-  idempotency_key text, email_args jsonb,
+  idempotency_key text,
   created_at timestamptz, last_attempt_at timestamptz
 ) language sql security definer set search_path = public as $$
-  select o.idempotency_key, o.email_args, o.created_at, o.last_attempt_at
+  select o.idempotency_key, o.created_at, o.last_attempt_at
     from public.nurture_email_outbox o
    where o.sent_at is null and o.dead_letter_at is null
 $$;
@@ -173,7 +175,7 @@ create or replace function public.discard_nurture_email_outbox(
 ) returns void language plpgsql security definer set search_path = public as $$
 begin
   update public.nurture_email_outbox
-     set dead_letter_at = now()
+     set dead_letter_at = now(), email_args = email_args - 'html'
    where idempotency_key = p_idempotency_key;
 end $$;
 revoke execute on function public.reserve_nurture_email_outbox(text, jsonb, text, text[]) from public, anon, authenticated;

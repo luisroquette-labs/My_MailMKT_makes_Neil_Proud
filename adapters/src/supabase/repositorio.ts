@@ -114,12 +114,10 @@ export function criarAdapterSupabase(client: ClienteSupabase): {
       if (error || !Array.isArray(data)) return [];
       return (data as {
         idempotency_key: string;
-        email_args: unknown;
         created_at: string;
         last_attempt_at: string | null;
       }[]).map((l) => ({
         idempotencyKey: l.idempotency_key,
-        email: l.email_args as unknown as import("@mymailmkt/nucleo").EmailParaEnviar,
         criadoEm: l.created_at,
         ultimaTentativaEm: l.last_attempt_at,
       }));
