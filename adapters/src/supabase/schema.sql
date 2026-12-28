@@ -43,13 +43,14 @@ create table if not exists public.nurture_email_outbox (
   dead_letter_at timestamptz
 );
 create table if not exists public.nurture_email_events (
-  id uuid primary key,
+  id uuid primary key default gen_random_uuid(),
   email text not null,
   email_type text not null,
   opened_at timestamptz,
   clicked_at timestamptz,
   last_click_url text
 );
+alter table public.nurture_email_events alter column id set default gen_random_uuid();
 create table if not exists public.nurture_config (
   singleton boolean primary key default true,
   dados jsonb not null default '{}'::jsonb,
