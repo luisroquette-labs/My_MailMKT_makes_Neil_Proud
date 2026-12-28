@@ -25,6 +25,7 @@ export interface EstadoInterno {
   supressoes: Set<string>;
   fila: {
     reservadas: string[];
+    reservadasEm: Map<string, string>;
     concluidas: string[];
     liberadas: string[];
     descartadas: string[];
@@ -83,7 +84,7 @@ export function criarAdaptersMemoria(seed?: Seed): {
     leads: [...(s.leads ?? [])],
     logDeEnvio: [...(s.logDeEnvio ?? [])],
     supressoes: new Set(s.supressoes ?? []),
-    fila: { reservadas: [], concluidas: [], liberadas: [], descartadas: [], argumentos: new Map(), tentativas: new Map() },
+    fila: { reservadas: [], reservadasEm: new Map(),concluidas: [], liberadas: [], descartadas: [], argumentos: new Map(), tentativas: new Map() },
     enviados: [],
     eventos: [],
   };
@@ -119,6 +120,7 @@ export function criarAdaptersMemoria(seed?: Seed): {
     async reservar(e: EmailParaEnviar) {
       if (estado.fila.reservadas.includes(e.idempotencyKey)) return false;
       estado.fila.reservadas.push(e.idempotencyKey);
+      estado.fila.reservadasEm.set(e.idempotencyKey, relogio.agoraIso());
       estado.fila.argumentos.set(e.idempotencyKey, e);
       return true;
     },
@@ -157,10 +159,14 @@ export function criarAdaptersMemoria(seed?: Seed): {
         }));
     },
     async removerOrfas(maisVelhasQue: string) {
-      void maisVelhasQue;
+      const corte = new Date(maisVelhasQue).getTime();
       const antes = estado.fila.reservadas.length;
       estado.fila.reservadas = estado.fila.reservadas.filter(
-        (k) => estado.fila.concluidas.includes(k) || estado.fila.liberadas.includes(k),
+        (k) =>
+          new Date(estado.fila.reservadasEm.get(k) ?? AGORA_FIXA).getTime() >= corte ||
+          estado.fila.tentativas.has(k) ||
+          estado.fila.concluidas.includes(k) ||
+          estado.fila.liberadas.includes(k),
       );
       return antes - estado.fila.reservadas.length;
     },

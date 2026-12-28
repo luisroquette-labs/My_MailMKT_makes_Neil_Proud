@@ -293,15 +293,20 @@ describe("REGRESSÃO review T20", () => {
     };
     const espiao = vi.fn(async () => ({ motor: "mail_mkt" as const, candidatos: 0, enviados: 0, pulados: [], falhas: [] }));
     const motores = { mail_mkt: espiao } as never;
-    const configComBlackout = { ...CONFIG_PADRAO, janelas: { ...CONFIG_PADRAO.janelas, blackout: [{ inicio: "22:00", fim: "06:00" }] } };
+    const configBase = { ...CONFIG_PADRAO, horarios: { ...CONFIG_PADRAO.horarios, mail_mkt: "23:00" } };
+    const configComBlackout = { ...configBase, janelas: { ...configBase.janelas,blackout: [{ inicio: "22:00", fim: "06:00" }] } };
     const r = await rodarDispatcher(depsFake as never, configComBlackout, motores);
     expect(r.resultados).toEqual([]);
     expect(espiao).not.toHaveBeenCalled();
 
-    const configDiaProibido = { ...CONFIG_PADRAO, janelas: { ...CONFIG_PADRAO.janelas, diasPermitidos: [1] } };
+    const configDiaProibido = { ...configBase, janelas: { ...configBase.janelas, diasPermitidos: [1] } };
     const r2 = await rodarDispatcher(depsFake as never, configDiaProibido, motores);
     expect(r2.resultados).toEqual([]);
     expect(espiao).not.toHaveBeenCalled();
+
+    const controle = await rodarDispatcher(depsFake as never, configBase, motores);
+    expect(controle.resultados).toHaveLength(1);
+    expect(espiao).toHaveBeenCalledTimes(1);
   });
 });
 
