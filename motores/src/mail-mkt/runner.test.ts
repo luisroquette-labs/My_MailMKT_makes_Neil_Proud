@@ -244,6 +244,38 @@ describe("REGRESSÃO review T20", () => {
     expect(r.pulados[0]?.motivo).toBe("dry:3_candidatos");
   });
 
+  it("links do corpo com espaço no igual ou sem aspas saem rastreados no e-mail", async () => {
+    const { deps } = criarAdaptersMemoria();
+    const htmls: string[] = [];
+    deps.enviador.enviar = async (e) => {
+      htmls.push(e.html);
+      return "entregue";
+    };
+    const destinos: string[] = [];
+    const runner = criarRunnerMailMkt({
+      ...base,
+      tracking: {
+        ...trackingOk,
+        obterOuCriarLink: async ({ destino }) => {
+          destinos.push(destino);
+          return `https://t.exemplo.com/${destinos.length}`;
+        },
+      },
+      lerConteudo: async () => ({
+        subject: "S",
+        corpo: '<a href = "https://exemplo.com.br/a?x=1&amp;y=2">a</a> <a href=https://exemplo.com.br/b>b</a>',
+        ctaUrl: "https://exemplo.com.br/workshop",
+      }),
+    });
+    await runner(deps, ctx(carregarEstadoThrottle([], CONFIG_PADRAO.throttle, AGORA)));
+    expect(destinos).toEqual([
+      "https://exemplo.com.br/workshop",
+      "https://exemplo.com.br/a?x=1&y=2",
+      "https://exemplo.com.br/b",
+    ]);
+    expect(htmls[0]).toContain('<a href = "https://t.exemplo.com/2">a</a> <a href="https://t.exemplo.com/3">b</a>');
+  });
+
   it("links do corpo passam pelo tracking e o descadastro leva token real", async () => {
     const { deps } = criarAdaptersMemoria();
     const conteudoComLinks: ConteudoDeEmail = {
