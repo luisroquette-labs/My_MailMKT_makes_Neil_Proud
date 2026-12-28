@@ -42,6 +42,8 @@ create table if not exists public.nurture_email_outbox (
   lease_until timestamptz,
   dead_letter_at timestamptz
 );
+create index if not exists nurture_email_outbox_pendentes_idx
+  on public.nurture_email_outbox (reserved_at) where sent_at is null;
 create table if not exists public.nurture_email_events (
   id uuid primary key,
   email text not null,
