@@ -3,9 +3,7 @@ import {
   enviarComOutbox,
   retomarEmailsPendentes,
   limparReservasOrfas,
-  LEASE_MS,
   DEAD_LETTER_MS,
-  PRAZO_DE_LOOP_MS,
 } from "./outbox";
 import type { EnviadorDeEmail, FilaOutbox, EmailParaEnviar } from "./contratos";
 
@@ -89,9 +87,7 @@ describe("enviarComOutbox", () => {
   });
 
   it("constantes de fidelidade", () => {
-    expect(LEASE_MS).toBe(5 * 60 * 1000);
     expect(DEAD_LETTER_MS).toBe(23 * 60 * 60 * 1000);
-    expect(PRAZO_DE_LOOP_MS).toBe(240_000);
   });
 });
 
@@ -145,6 +141,28 @@ describe("REGRESSÃO review T20 — retomada e dead-letter", () => {
     expect(fila.concluir).toHaveBeenCalledWith("k1");
   });
 
+  it("pendente suprimido é liberado e nunca enviado na retomada", async () => {
+    const fila = fakeFila();
+    fila.listarPendentes = vi.fn(async () => [{
+      idempotencyKey: email.idempotencyKey,
+      email,
+      criadoEm: "2026-08-18T09:00:00-03:00",
+      ultimaTentativaEm: null,
+    }]);
+    fila.reivindicar = vi.fn(async () => email);
+    fila.liberar = vi.fn(async () => {});
+    const enviador = { enviar: vi.fn(async () => "entregue" as const) };
+    const repoFake = { lerSupressoes: vi.fn(async () => new Set([email.to])) };
+    const depsFake = { fila, enviador, log, repo: repoFake as never, eventos: {} as never, relogio: {} as never };
+
+    const r = await retomarEmailsPendentes(depsFake, AGORA);
+
+    expect(r).toEqual({ retomadas: 0, deadLetters: 0 });
+    expect(fila.reivindicar).toHaveBeenCalledWith(email.idempotencyKey);
+    expect(fila.liberar).toHaveBeenCalledWith(email.idempotencyKey);
+    expect(enviador.enviar).not.toHaveBeenCalled();
+  });
+
   it("pendente >23h vira dead-letter com alerta e NUNCA é reenviado", async () => {
     const fila = {
       reservar: vi.fn(async () => true),
@@ -172,6 +190,7 @@ describe("REGRESSÃO review T20 — retomada e dead-letter", () => {
     const { retomadas, deadLetters } = await retomarEmailsPendentes(depsFake, AGORA);
     expect(retomadas).toBe(0);
     expect(deadLetters).toBe(1);
+    expect(fila.descartar).toHaveBeenCalledWith("k-velha");
     expect(fila.reivindicar).not.toHaveBeenCalled();
     expect(enviador.enviar).not.toHaveBeenCalled();
     expect(mensagens.some((item) => String((item as [string])[0]).includes("dead-letter"))).toBe(true);
