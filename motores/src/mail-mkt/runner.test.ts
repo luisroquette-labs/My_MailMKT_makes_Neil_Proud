@@ -122,6 +122,7 @@ describe("runner mail mkt", () => {
 
   it("falha do tracking degrada pra URL crua e o envio segue", async () => {
     const { deps } = criarAdaptersMemoria();
+    const enviar = vi.spyOn(deps.enviador, "enviar");
     const trackingRuim: IntegracaoDeTracking = {
       obterOuCriarLink: vi.fn(async () => {
         throw new Error("db down");
@@ -139,6 +140,10 @@ describe("runner mail mkt", () => {
     const throttle = carregarEstadoThrottle([], CONFIG_PADRAO.throttle, AGORA);
     const r = await runner(deps, ctx(throttle));
     expect(r.enviados).toBe(3);
+    expect(enviar).toHaveBeenCalledTimes(3);
+    for (const [email] of enviar.mock.calls) {
+      expect(email.html).toContain(`href="${conteudo.ctaUrl}"`);
+    }
   });
 
   it("reserva duplicada é pulada com reserva_conflito (throttle_exempt + mesma ocorrência)", async () => {
@@ -236,12 +241,17 @@ describe("REGRESSÃO review T20", () => {
 
   it("dry conta candidatos e NUNCA envia", async () => {
     const { deps, estado } = criarAdaptersMemoria();
-    const runner = criarRunnerMailMkt(base);
+    const tracking: IntegracaoDeTracking = {
+      ...trackingOk,
+      obterOuCriarLink: vi.fn(async () => "https://t.exemplo.com/simulacao"),
+    };
+    const runner = criarRunnerMailMkt({ ...base, tracking });
     const throttle = carregarEstadoThrottle([], CONFIG_PADRAO.throttle, AGORA);
     const r = await runner(deps, { ...ctx(throttle), dry: true });
     expect(r.enviados).toBe(0);
     expect(estado.enviados).toHaveLength(0);
     expect(r.pulados[0]?.motivo).toBe("dry:3_candidatos");
+    expect(tracking.obterOuCriarLink).not.toHaveBeenCalled();
   });
 
   it("links do corpo passam pelo tracking e o descadastro leva token real", async () => {
@@ -253,20 +263,28 @@ describe("REGRESSÃO review T20", () => {
     };
     const enviador = { enviar: vi.fn(async (e: { html: string }) => { htmls.push(e.html); return "entregue" as const; }) };
     const htmls: string[] = [];
-    const runner = criarRunnerMailMkt({ ...base, lerConteudo: async () => conteudoComLinks });
+    const tracking: IntegracaoDeTracking = {
+      ...trackingOk,
+      obterOuCriarLink: vi.fn(async ({ destino }: { destino: string }) => `https://t.exemplo.com${new URL(destino).pathname}`),
+    };
+    const runner = criarRunnerMailMkt({ ...base, tracking, lerConteudo: async () => conteudoComLinks });
     deps.enviador.enviar = enviador.enviar as never;
     const throttle = carregarEstadoThrottle([], CONFIG_PADRAO.throttle, AGORA);
     await runner(deps, ctx(throttle));
     const html = htmls[0]!;
     expect(html).toContain("https://exemplo.com.br/unsubscribe?token=ana@empresa.com.br");
-    const chamadas = (trackingOk.obterOuCriarLink as ReturnType<typeof vi.fn>).mock.calls;
+    const chamadas = (tracking.obterOuCriarLink as ReturnType<typeof vi.fn>).mock.calls;
     const urlsPedidas = chamadas.map((c) => (c[0] as { destino: string }).destino);
     expect(urlsPedidas).toContain("https://exemplo.com.br/artigo-a");
     expect(urlsPedidas).toContain("https://exemplo.com.br/artigo-b");
     const trackadasNoHtml = new Set(
-      [...html.matchAll(/https:\/\/t\.exemplo\.com\/([^"\s]+)/g)].map((m) => m[0]),
+      [...html.matchAll(/href="(https:\/\/t\.exemplo\.com\/[^"\s]+)"/g)].map((m) => m[1]),
     );
-    expect(trackadasNoHtml.size).toBeGreaterThanOrEqual(2);
+    expect(trackadasNoHtml).toEqual(new Set([
+      "https://t.exemplo.com/workshop",
+      "https://t.exemplo.com/artigo-a",
+      "https://t.exemplo.com/artigo-b",
+    ]));
   });
 
   it("blackout e dia proibido zeram a rodada no dispatcher", async () => {

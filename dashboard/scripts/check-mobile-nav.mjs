@@ -33,13 +33,20 @@ try {
   await page.goto(base);
   await page.getByRole("button", { name: "Menu" }).click();
   assert.equal(await page.getByRole("dialog").count(), 1);
+  await page.getByRole("dialog").getByRole("link", { name: "Hub", exact: true }).click();
+  await page.getByRole("dialog").waitFor({ state: "hidden", timeout: 5000 });
+  assert.equal(page.url(), `${base}/`);
+  assert.equal(await page.getByRole("dialog").count(), 0);
+
+  await page.getByRole("button", { name: "Menu" }).click();
+  assert.equal(await page.getByRole("dialog").count(), 1);
   await page.evaluate(() => document.querySelector('aside a[href="/calendario"]').click());
   await page.waitForURL(`${base}/calendario`);
   assert.equal(await page.getByRole("dialog").count(), 0);
   await page.goBack();
   await page.waitForURL(`${base}/`);
   assert.equal(await page.getByRole("dialog").count(), 0);
-  console.log("Mobile navigation stays closed after a route change and browser back");
+  console.log("Mobile navigation closes on a mobile link click, route change and browser back");
 } finally {
   await browser?.close();
   dev.kill("SIGTERM");

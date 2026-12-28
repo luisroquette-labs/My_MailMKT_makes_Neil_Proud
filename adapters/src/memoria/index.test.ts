@@ -14,20 +14,23 @@ describe("adapters memoria", () => {
   });
 
   it("fila reservar/concluir/liberar", async () => {
-    const { deps } = criarAdaptersMemoria();
-    const ok = await deps.fila.reservar({
+    const { deps, estado } = criarAdaptersMemoria();
+    const email = {
       to: "a@x.com", subject: "s", html: "<p>x</p>", emailType: "mail_mkt", idempotencyKey: "k1",
-    });
+    };
+    const ok = await deps.fila.reservar(email);
     expect(ok).toBe(true);
+    expect(await deps.fila.reservar(email)).toBe(false);
+    expect(estado.fila.reservadas).toEqual(["k1"]);
     await deps.fila.concluir("k1");
-    const { estado } = criarAdaptersMemoria();
-    expect(estado.fila.concluidas).toEqual([]);
-    const { deps: d2, estado: e2 } = criarAdaptersMemoria();
-    await d2.fila.reservar({
-      to: "a@x.com", subject: "s", html: "<p>x</p>", emailType: "mail_mkt", idempotencyKey: "k2",
-    });
-    await d2.fila.concluir("k2");
-    expect(e2.fila.concluidas).toEqual(["k2"]);
+    expect(estado.fila.concluidas).toEqual(["k1"]);
+    expect(await deps.fila.listarPendentes()).toEqual([]);
+
+    expect(await deps.fila.reservar({ ...email, idempotencyKey: "k2" })).toBe(true);
+    await deps.fila.liberar("k2");
+    expect(estado.fila.liberadas).toEqual(["k2"]);
+    expect(estado.fila.concluidas).toEqual(["k1"]);
+    expect((await deps.fila.listarPendentes()).map((item) => item.idempotencyKey)).toEqual(["k2"]);
   });
 
   it("enviador registra em enviados[]", async () => {
