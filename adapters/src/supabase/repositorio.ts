@@ -23,6 +23,10 @@ export interface ClienteSupabase {
   ): Promise<{ data?: unknown; error: { message: string } | null }>;
 }
 
+function leituraIncompleta(oque: string, erro: { code?: string } | null): Error {
+  return new Error(`leitura incompleta de ${oque} (código ${erro?.code || "sem código"})`);
+}
+
 export function criarAdapterSupabase(client: ClienteSupabase): {
   repo: RepositorioDeNurture;
   fila: FilaOutbox;
@@ -32,7 +36,7 @@ export function criarAdapterSupabase(client: ClienteSupabase): {
     async lerLeads({ offset, limite }) {
       const q = client.from("nurture_leads").select("*");
       const { data, error } = await q.range(offset, offset + limite - 1);
-      if (error || !data) return { itens: [], temMais: false, offset };
+      if (error || !data) throw leituraIncompleta("leads", error);
       const itens = data as LeadNurture[];
       return { itens, temMais: itens.length === limite, offset };
     },
@@ -44,7 +48,8 @@ export function criarAdapterSupabase(client: ClienteSupabase): {
           .from("nurture_suppressions")
           .select("email")
           .range(offset, offset + 999);
-        if (error || !data || data.length === 0) break;
+        if (error || !data) throw leituraIncompleta("descadastros", error);
+        if (data.length === 0) break;
         for (const l of data as { email: string }[]) emails.add(l.email.toLowerCase());
         if (data.length < 1000) break;
       }
@@ -59,7 +64,8 @@ export function criarAdapterSupabase(client: ClienteSupabase): {
           .select("*")
           .gte("sent_at", desde)
           .range(offset, offset + 999);
-        if (error || !data || data.length === 0) break;
+        if (error || !data) throw leituraIncompleta("histórico de envios", error);
+        if (data.length === 0) break;
         linhas.push(...(data as { to_email: string; email_type: string; sent_at: string }[]));
         if (data.length < 1000) break;
       }

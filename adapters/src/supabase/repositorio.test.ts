@@ -70,4 +70,47 @@ describe("adapter supabase", () => {
     expect(chamadas).toContain("complete_nurture_email_outbox");
     expect(chamadas).toContain("release_nurture_email_outbox");
   });
+
+  const falhaNaSegundaPagina = (linha: unknown) => (inicio: number) =>
+    inicio === 0
+      ? { data: Array.from({ length: 1000 }, () => linha), error: null }
+      : { data: null, error: { message: "queda na segunda página" } };
+
+  it("descadastros: erro na segunda página interrompe, sem lista parcial", async () => {
+    const { client, range } = clientFake({ range: falhaNaSegundaPagina({ email: "a@x.com" }) });
+    const { repo } = criarAdapterSupabase(client);
+    await expect(repo.lerSupressoes()).rejects.toThrow("leitura incompleta de descadastros");
+    expect(range).toHaveBeenCalledTimes(2);
+  });
+
+  it("histórico de envios: erro na segunda página interrompe", async () => {
+    const linha = { to_email: "a@x.com", email_type: "t", sent_at: "2026-08-18T10:00:00Z" };
+    const { client } = clientFake({ range: falhaNaSegundaPagina(linha) });
+    const { repo } = criarAdapterSupabase(client);
+    await expect(repo.lerLogDeEnvio({ desde: "2026-08-17T00:00:00Z" })).rejects.toThrow("leitura incompleta de histórico");
+  });
+
+  it("erro de leitura mostra só o código, sem o texto da resposta", async () => {
+    const { client } = clientFake({
+      range: () => ({ data: null, error: { code: "57014", message: '[{"email":"a@x.com"' } }),
+    });
+    const { repo } = criarAdapterSupabase(client);
+    const leituras = [
+      () => repo.lerSupressoes(),
+      () => repo.lerLogDeEnvio({ desde: "2026-08-17T00:00:00Z" }),
+      () => repo.lerLeads({ offset: 0, limite: 1000 }),
+    ];
+    for (const ler of leituras) {
+      const erro = await ler().then(() => null, (e: Error) => e);
+      expect(erro?.message).toContain("57014");
+      expect(erro?.message).not.toContain("a@x.com");
+    }
+  });
+
+  it("leads: erro na segunda página interrompe", async () => {
+    const { client } = clientFake({ range: falhaNaSegundaPagina({ id: "l1", email: "a@x.com" }) });
+    const { repo } = criarAdapterSupabase(client);
+    await repo.lerLeads({ offset: 0, limite: 1000 });
+    await expect(repo.lerLeads({ offset: 1000, limite: 1000 })).rejects.toThrow("leitura incompleta de leads");
+  });
 });
