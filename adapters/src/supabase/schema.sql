@@ -175,7 +175,7 @@ create or replace function public.discard_nurture_email_outbox(
 ) returns void language plpgsql security definer set search_path = public as $$
 begin
   update public.nurture_email_outbox
-     set dead_letter_at = now(), email_args = email_args - 'html'
+     set dead_letter_at = now()
    where idempotency_key = p_idempotency_key;
 end $$;
 revoke execute on function public.reserve_nurture_email_outbox(text, jsonb, text, text[]) from public, anon, authenticated;

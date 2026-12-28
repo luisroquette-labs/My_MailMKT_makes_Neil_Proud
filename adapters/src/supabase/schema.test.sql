@@ -57,10 +57,10 @@ begin
 
   perform public.discard_nurture_email_outbox('regressao-descartar');
   select * into v_row from public.nurture_email_outbox where idempotency_key = 'regressao-descartar';
-  if v_row.email_args is distinct from (v_args - 'html') or v_row.dead_letter_at is null
+  if v_row.email_args is distinct from v_args or v_row.dead_letter_at is null
      or v_row.source <> 'teste' or v_row.source_ids <> array['origem']
      or v_row.created_at is null then
-    raise exception '7.4: descarte deve remover somente HTML e preservar metadados';
+    raise exception '7.4: descarte deve preservar o conteudo e os metadados';
   end if;
   if public.claim_nurture_email_outbox('regressao-descartar') is not null
      or public.reserve_nurture_email_outbox('regressao-descartar', v_args, 'teste', '{}') then

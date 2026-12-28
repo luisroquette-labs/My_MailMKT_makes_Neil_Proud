@@ -4,6 +4,23 @@ All notable changes to My_MailMKT_makes_Neil_Proud are recorded here.
 
 This project follows [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Changed
+
+- A fila de envio do Supabase apaga o HTML do e-mail depois do envio. O e-mail descartado sem
+  confirmação guarda o conteúdo, para permitir o reenvio.
+- `listarPendentes` devolve só os metadados. O conteúdo vem de `reivindicar`.
+
+### Migration
+
+- Quem já criou o banco precisa rodar `adapters/src/supabase/migrations/20261228_outbox_payload.sql`.
+  Uma instalação nova usa só o `schema.sql`.
+- A migração apaga o HTML dos e-mails já enviados, e isso não tem volta. Reverter o código não
+  recupera o conteúdo. Faça uma cópia de `nurture_email_outbox` antes, se quiser guardá-lo.
+- Rode fora do horário de envio. A criação do índice em `nurture_email_log` bloqueia gravações
+  nessa tabela até terminar.
+
 ## [2.0.0] - 2026-08-18
 
 ### Added

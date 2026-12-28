@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
-test('7.4: migracao limpa HTML historico somente de linhas encerradas', () => {
+test('7.4: migracao limpa HTML historico somente de e-mails enviados', () => {
   const migration = readFileSync(new URL('../adapters/src/supabase/migrations/20261228_outbox_payload.sql', import.meta.url), 'utf8');
   const statements = migration
     .replace(/\$\$[\s\S]*?\$\$/g, '')
@@ -13,7 +13,7 @@ test('7.4: migracao limpa HTML historico somente de linhas encerradas', () => {
   );
 
   assert.deepEqual(cleanup, [
-    "update public.nurture_email_outbox set email_args = email_args - 'html' where (sent_at is not null or dead_letter_at is not null) and email_args ? 'html'",
+    "update public.nurture_email_outbox set email_args = email_args - 'html' where sent_at is not null and email_args ? 'html'",
   ]);
   const cleanupIndex = statements.indexOf(cleanup[0]);
   const lastFunctionIndex = statements.findLastIndex((statement) =>
