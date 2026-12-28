@@ -1,6 +1,7 @@
 import type {
   DependenciasDoNucleo,
   EstadoThrottle,
+  LeadNurture,
   ResultadoDaRodada,
   RunnerDeMotor,
 } from "@mymailmkt/nucleo";
@@ -47,13 +48,43 @@ export function criarRunnerMailMkt(opts: {
     );
 
     const supressoes = await deps.repo.lerSupressoes();
+    const leadsPorFiltro = new Map<string, LeadNurture[]>();
 
     for (const campanha of campanhas) {
       if (!ctx.dry && ctx.fusivel.esgotado()) break;
 
-      const leads = await lerLeadsDaCampanha(deps, campanha, agora);
+      const chaveFiltro = JSON.stringify(campanha.audienceFilter ?? null);
+      let leads = leadsPorFiltro.get(chaveFiltro);
+      if (!leads) {
+        leads = await lerLeadsDaCampanha(deps, campanha, agora);
+        leadsPorFiltro.set(chaveFiltro, leads);
+      }
       const alvos = candidatos(campanha, leads, agora);
       if (alvos.length === 0) continue;
+
+      if (!ctx.dry) {
+        const bloqueados: ResultadoDaRodada["pulados"] = [];
+        for (const lead of alvos) {
+          const email = lead.email.trim().toLowerCase();
+          if (supressoes.has(email)) {
+            bloqueados.push({ email, motivo: "suprimido" });
+            continue;
+          }
+          if (campanha.throttleExempt !== true) {
+            const veredicto = podeReceber(ctx.throttle, email, ctx.config.throttle, agora);
+            if (!veredicto.permitido) {
+              bloqueados.push({ email, motivo: `throttle:${veredicto.motivo}` });
+              continue;
+            }
+          }
+          break;
+        }
+        if (bloqueados.length === alvos.length) {
+          resultado.candidatos += alvos.length;
+          resultado.pulados = resultado.pulados.concat(bloqueados);
+          continue;
+        }
+      }
 
       const occId = ocorrenciaId(campanha, hora, diaLocalISO);
       const emailType = `mail_mkt_${campanha.slug}_${occId}`;

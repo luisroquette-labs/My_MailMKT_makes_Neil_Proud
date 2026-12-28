@@ -44,6 +44,70 @@ describe("regressões de leitura e preparação por campanha", () => {
     expect(estado.enviados).toEqual([]);
   });
 
+  it.each([null, { segmentos: ["empresa"] }])("reutiliza público repetido %j somente dentro da rodada", async (filtro) => {
+    const { deps, estado } = criarAdaptersMemoria();
+    estado.leads = estado.leads.map((lead) => ({ ...lead, segment: "empresa" }));
+    const lerLeads = vi.spyOn(deps.repo, "lerLeads");
+    const { runner } = preparar([
+      campanhaAtiva({ audienceFilter: filtro }),
+      campanhaAtiva({ id: "c2", slug: "segunda", audienceFilter: filtro, throttleExempt: true }),
+    ]);
+    const contexto = { ...ctx(carregarEstadoThrottle([], CONFIG_PADRAO.throttle, AGORA)), dry: true };
+    const r = await runner(deps, contexto);
+    expect(r.candidatos).toBe(estado.leads.length * 2);
+    expect(lerLeads).toHaveBeenCalledTimes(1);
+    estado.leads = [];
+    const seguinte = await runner(deps, contexto);
+    expect(seguinte.candidatos).toBe(0);
+    expect(lerLeads).toHaveBeenCalledTimes(2);
+  });
+
+  it.each(["suprimido", "limite_por_dia", "intervalo_minimo", "misto"])("todos bloqueados por %s não preparam conteúdo nem links", async (motivo) => {
+    const { deps, estado } = criarAdaptersMemoria();
+    const emails = estado.leads.map((lead) => lead.email.trim().toLowerCase());
+    if (motivo === "suprimido" || motivo === "misto") {
+      estado.supressoes = new Set(motivo === "misto" ? emails.slice(0, 1) : emails);
+      estado.leads = estado.leads.map((lead) => ({ ...lead, email: ` ${lead.email.toUpperCase()} ` }));
+    }
+    const throttle = carregarEstadoThrottle(emails.map((email) => ({ email, emailType: "anterior", sentAt: AGORA })), CONFIG_PADRAO.throttle, AGORA);
+    const contexto = ctx(throttle);
+    contexto.config = {
+      ...CONFIG_PADRAO,
+      throttle: { ...CONFIG_PADRAO.throttle, maxPorLeadPorDia: motivo === "intervalo_minimo" ? 2 : 1 },
+    };
+    const { runner, lerConteudo, salvarLink, atualizarLink } = preparar([
+      campanhaAtiva({ throttleExempt: motivo === "suprimido" }),
+    ]);
+    const r = await runner(deps, contexto);
+    expect(r.candidatos).toBe(emails.length);
+    expect(r.pulados).toEqual(emails.map((email, i) => ({
+      email,
+      motivo: motivo === "suprimido" || (motivo === "misto" && i === 0)
+        ? "suprimido" : `throttle:${motivo === "intervalo_minimo" ? motivo : "limite_por_dia"}`,
+    })));
+    expect(r.enviados).toBe(0);
+    expect(estado.enviados).toEqual([]);
+    expect(estado.logDeEnvio).toEqual([]);
+    expect(lerConteudo).not.toHaveBeenCalled();
+    expect(salvarLink).not.toHaveBeenCalled();
+    expect(atualizarLink).not.toHaveBeenCalled();
+  });
+
+  it("throttle atualizado pela primeira campanha impede preparar a segunda", async () => {
+    const { deps, estado } = criarAdaptersMemoria();
+    const { runner, lerConteudo, salvarLink, atualizarLink } = preparar([
+      campanhaAtiva(), campanhaAtiva({ id: "c2", slug: "segunda" }),
+    ]);
+    const r = await runner(deps, ctx(carregarEstadoThrottle([], CONFIG_PADRAO.throttle, AGORA)));
+    expect(r.candidatos).toBe(estado.leads.length * 2);
+    expect(r.enviados).toBe(estado.leads.length);
+    expect(r.pulados).toHaveLength(estado.leads.length);
+    expect(r.pulados.every((p) => p.motivo.startsWith("throttle:"))).toBe(true);
+    expect(lerConteudo).toHaveBeenCalledTimes(1);
+    expect(salvarLink).toHaveBeenCalledTimes(2);
+    expect(atualizarLink).not.toHaveBeenCalled();
+  });
+
   it("fusível já esgotado não lê conteúdo nem grava links", async () => {
     const { deps } = criarAdaptersMemoria();
     const { runner, lerConteudo, salvarLink } = preparar([campanhaAtiva()]);
