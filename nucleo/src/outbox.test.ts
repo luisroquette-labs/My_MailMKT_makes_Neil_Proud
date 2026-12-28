@@ -96,6 +96,16 @@ describe("enviarComOutbox", () => {
 });
 
 describe("REGRESSÃO review T20 — retomada e dead-letter", () => {
+  it("fila vazia devolve zeros sem ler supressões", async () => {
+    const repoFake = { lerSupressoes: vi.fn(async () => new Set<string>()) };
+    const depsFake = {
+      fila: fakeFila(), enviador: enviadorCom("entregue"), log,
+      repo: repoFake as never, eventos: {} as never, relogio: {} as never,
+    };
+    expect(await retomarEmailsPendentes(depsFake, AGORA)).toEqual({ retomadas: 0, deadLetters: 0 });
+    expect(repoFake.lerSupressoes).not.toHaveBeenCalled();
+  });
+
   it("pendente recente é reivindicado, enviado e concluído", async () => {
     const fila = {
       reservar: vi.fn(async () => true),

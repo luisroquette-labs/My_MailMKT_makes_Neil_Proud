@@ -138,4 +138,17 @@ describe("rodarDispatcher", () => {
     expect(resultados).toEqual([]);
     expect(espiao).not.toHaveBeenCalled();
   });
+
+  it("REGRESSÃO: horário sem motor limpa e retoma a fila, mas não lê o log de envio", async () => {
+    const d = deps();
+    d.relogio.horaLocalHH = () => "03";
+    const lerLog = vi.spyOn(d.repo, "lerLogDeEnvio");
+    const limpar = vi.spyOn(d.fila, "removerOrfas");
+    const listar = vi.spyOn(d.fila, "listarPendentes");
+    const r = await rodarDispatcher(d, CONFIG_PADRAO, {} as Record<MotorId, RunnerDeMotor>);
+    expect(r).toEqual({ resultados: [] });
+    expect(limpar).toHaveBeenCalledTimes(1);
+    expect(listar).toHaveBeenCalledTimes(1);
+    expect(lerLog).not.toHaveBeenCalled();
+  });
 });

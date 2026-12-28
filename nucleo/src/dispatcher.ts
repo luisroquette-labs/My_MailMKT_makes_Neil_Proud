@@ -77,6 +77,7 @@ export async function rodarDispatcher(
 
   if (opts?.motor) devidos = devidos.filter((m) => m === opts.motor);
   const ordenados = config.prioridade.filter((m) => devidos.includes(m));
+  if (ordenados.length === 0) return { resultados: [] };
 
   const janelaMs = Math.max(
     24 * 60 * 60 * 1000,
