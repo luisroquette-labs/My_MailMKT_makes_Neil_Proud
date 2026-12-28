@@ -9,8 +9,184 @@ import {
 } from "@mymailmkt/nucleo";
 import type { CampanhaDeMarketing } from "./cadencia";
 import type { IntegracaoDeTracking } from "@mymailmkt/integracoes";
+import { criarIntegracaoDeTracking } from "@mymailmkt/integracoes";
 
 const AGORA = "2026-08-18T10:00:00-03:00";
+
+describe("regressões de leitura e preparação por campanha", () => {
+  function preparar(campanhas: CampanhaDeMarketing[]) {
+    const salvarLink = vi.fn(async () => ({ ok: true as const }));
+    const atualizarLink = vi.fn(async () => {});
+    const lerConteudo = vi.fn(async () => ({
+      ...conteudo,
+      corpo: '<p>Leia <a href="https://example.invalid/artigo">o artigo</a>.</p>',
+    }));
+    const runner = criarRunnerMailMkt({
+      lerCampanhasAtivas: async () => campanhas,
+      lerConteudo,
+      tracking: criarIntegracaoDeTracking({ siteUrl: "https://example.invalid", salvarLink, atualizarLink }, () => {}),
+      siteUrl: "https://example.invalid",
+      montarUrlDescadastro: () => "https://example.invalid/sair",
+    });
+    return { runner, lerConteudo, salvarLink, atualizarLink };
+  }
+
+  it("zero candidatos não lê conteúdo nem grava links", async () => {
+    const { deps, estado } = criarAdaptersMemoria();
+    const { runner, lerConteudo, salvarLink, atualizarLink } = preparar([
+      campanhaAtiva({ audienceFilter: { segmentos: ["ausente"] } }),
+    ]);
+    const r = await runner(deps, ctx(carregarEstadoThrottle([], CONFIG_PADRAO.throttle, AGORA)));
+    expect(r.candidatos).toBe(0);
+    expect(lerConteudo).not.toHaveBeenCalled();
+    expect(salvarLink).not.toHaveBeenCalled();
+    expect(atualizarLink).not.toHaveBeenCalled();
+    expect(estado.enviados).toEqual([]);
+  });
+
+  it.each([null, { segmentos: ["empresa"] }])("reutiliza público repetido %j somente dentro da rodada", async (filtro) => {
+    const { deps, estado } = criarAdaptersMemoria();
+    estado.leads = estado.leads.map((lead) => ({ ...lead, segment: "empresa" }));
+    const lerLeads = vi.spyOn(deps.repo, "lerLeads");
+    const { runner } = preparar([
+      campanhaAtiva({ audienceFilter: filtro }),
+      campanhaAtiva({ id: "c2", slug: "segunda", audienceFilter: filtro, throttleExempt: true }),
+    ]);
+    const contexto = { ...ctx(carregarEstadoThrottle([], CONFIG_PADRAO.throttle, AGORA)), dry: true };
+    const r = await runner(deps, contexto);
+    expect(r.candidatos).toBe(estado.leads.length * 2);
+    expect(lerLeads).toHaveBeenCalledTimes(1);
+    estado.leads = [];
+    const seguinte = await runner(deps, contexto);
+    expect(seguinte.candidatos).toBe(0);
+    expect(lerLeads).toHaveBeenCalledTimes(2);
+  });
+
+  it.each(["suprimido", "limite_por_dia", "intervalo_minimo", "misto"])("todos bloqueados por %s não preparam conteúdo nem links", async (motivo) => {
+    const { deps, estado } = criarAdaptersMemoria();
+    const emails = estado.leads.map((lead) => lead.email.trim().toLowerCase());
+    if (motivo === "suprimido" || motivo === "misto") {
+      estado.supressoes = new Set(motivo === "misto" ? emails.slice(0, 1) : emails);
+      estado.leads = estado.leads.map((lead) => ({ ...lead, email: ` ${lead.email.toUpperCase()} ` }));
+    }
+    const throttle = carregarEstadoThrottle(emails.map((email) => ({ email, emailType: "anterior", sentAt: AGORA })), CONFIG_PADRAO.throttle, AGORA);
+    const contexto = ctx(throttle);
+    contexto.config = {
+      ...CONFIG_PADRAO,
+      throttle: { ...CONFIG_PADRAO.throttle, maxPorLeadPorDia: motivo === "intervalo_minimo" ? 2 : 1 },
+    };
+    const { runner, lerConteudo, salvarLink, atualizarLink } = preparar([
+      campanhaAtiva({ throttleExempt: motivo === "suprimido" }),
+    ]);
+    const r = await runner(deps, contexto);
+    expect(r.candidatos).toBe(emails.length);
+    expect(r.pulados).toEqual(emails.map((email, i) => ({
+      email,
+      motivo: motivo === "suprimido" || (motivo === "misto" && i === 0)
+        ? "suprimido" : `throttle:${motivo === "intervalo_minimo" ? motivo : "limite_por_dia"}`,
+    })));
+    expect(r.enviados).toBe(0);
+    expect(estado.enviados).toEqual([]);
+    expect(estado.logDeEnvio).toEqual([]);
+    expect(lerConteudo).not.toHaveBeenCalled();
+    expect(salvarLink).not.toHaveBeenCalled();
+    expect(atualizarLink).not.toHaveBeenCalled();
+  });
+
+  it("throttle atualizado pela primeira campanha impede preparar a segunda", async () => {
+    const { deps, estado } = criarAdaptersMemoria();
+    const { runner, lerConteudo, salvarLink, atualizarLink } = preparar([
+      campanhaAtiva(), campanhaAtiva({ id: "c2", slug: "segunda" }),
+    ]);
+    const r = await runner(deps, ctx(carregarEstadoThrottle([], CONFIG_PADRAO.throttle, AGORA)));
+    expect(r.candidatos).toBe(estado.leads.length * 2);
+    expect(r.enviados).toBe(estado.leads.length);
+    expect(r.pulados).toHaveLength(estado.leads.length);
+    expect(r.pulados.every((p) => p.motivo.startsWith("throttle:"))).toBe(true);
+    expect(lerConteudo).toHaveBeenCalledTimes(1);
+    expect(salvarLink).toHaveBeenCalledTimes(2);
+    expect(atualizarLink).not.toHaveBeenCalled();
+  });
+
+  it("falha ao ler os leads pula só aquela campanha", async () => {
+    const { deps, estado } = criarAdaptersMemoria();
+    estado.leads = estado.leads.map((lead) => ({ ...lead, segment: "empresa" }));
+    const lerOriginal = deps.repo.lerLeads;
+    vi.spyOn(deps.repo, "lerLeads").mockImplementation(async (opcoes) => {
+      if (opcoes.filtro?.segmentos?.includes("falha")) throw new Error("texto da resposta");
+      return lerOriginal(opcoes);
+    });
+    const { runner } = preparar([
+      campanhaAtiva({ throttleExempt: true }),
+      campanhaAtiva({ id: "c2", slug: "segunda", audienceFilter: { segmentos: ["falha"] } }),
+      campanhaAtiva({ id: "c3", slug: "terceira", audienceFilter: { segmentos: ["empresa"] }, throttleExempt: true }),
+    ]);
+    const r = await runner(deps, ctx(carregarEstadoThrottle([], CONFIG_PADRAO.throttle, AGORA)));
+    expect(r.enviados).toBe(estado.leads.length * 2);
+    expect(r.falhas).toEqual([{ email: "segunda", erro: "leitura de leads falhou" }]);
+  });
+
+  it("falha ao ler os descadastros para a rodada sem enviar", async () => {
+    const { deps, estado } = criarAdaptersMemoria();
+    vi.spyOn(deps.repo, "lerSupressoes").mockRejectedValue(new Error("falha"));
+    const { runner } = preparar([campanhaAtiva()]);
+    await expect(runner(deps, ctx(carregarEstadoThrottle([], CONFIG_PADRAO.throttle, AGORA)))).rejects.toThrow("falha");
+    expect(estado.enviados).toEqual([]);
+  });
+
+  it("fusível já esgotado não lê conteúdo nem grava links", async () => {
+    const { deps } = criarAdaptersMemoria();
+    const { runner, lerConteudo, salvarLink } = preparar([campanhaAtiva()]);
+    await runner(deps, {
+      ...ctx(carregarEstadoThrottle([], CONFIG_PADRAO.throttle, AGORA)),
+      fusivel: { esgotado: () => true, consumir: () => false },
+    });
+    expect(lerConteudo).not.toHaveBeenCalled();
+    expect(salvarLink).not.toHaveBeenCalled();
+  });
+
+  it("fusível consumido pela primeira campanha impede preparar a segunda", async () => {
+    const { deps, estado } = criarAdaptersMemoria();
+    const { runner, lerConteudo, salvarLink } = preparar([
+      campanhaAtiva(), campanhaAtiva({ id: "c2", slug: "segunda" }),
+    ]);
+    let restante = 1;
+    const r = await runner(deps, {
+      ...ctx(carregarEstadoThrottle([], CONFIG_PADRAO.throttle, AGORA)),
+      fusivel: { esgotado: () => restante === 0, consumir: () => restante-- > 0 },
+    });
+    expect(r.enviados).toBe(1);
+    expect(estado.enviados).toHaveLength(1);
+    expect(lerConteudo).toHaveBeenCalledTimes(1);
+    expect(salvarLink).toHaveBeenCalledTimes(2);
+  });
+
+  it("preserva públicos distintos, sobrepostos e sem filtro em todas as páginas", async () => {
+    const { deps, estado } = criarAdaptersMemoria();
+    const modelo = estado.leads[0]!;
+    estado.leads = Array.from({ length: 1001 }, (_, i) => ({
+      ...modelo, id: `teste-${i}`, email: [`teste-${i}`, "example.invalid"].join("@"),
+    }));
+    estado.leads.push({ ...modelo, id: "outro", email: ["outro", "example.invalid"].join("@"), segment: "outro" });
+    const lerLeads = vi.spyOn(deps.repo, "lerLeads");
+    const filtro = { segmentos: ["empresa"], fontes: ["lp-kit"], idadeMinimaDias: 2 };
+    const { runner } = preparar([
+      campanhaAtiva({ audienceFilter: filtro }),
+      campanhaAtiva({ id: "c2", slug: "segunda", audienceFilter: { segmentos: ["outro"] } }),
+      campanhaAtiva({ id: "c3", slug: "terceira", throttleExempt: true }),
+    ]);
+    const r = await runner(deps, ctx(carregarEstadoThrottle([], CONFIG_PADRAO.throttle, AGORA)));
+    expect(r.enviados).toBe(2004);
+    expect(estado.enviados).toHaveLength(2004);
+    expect(lerLeads.mock.calls.map(([opcoes]) => opcoes)).toEqual([
+      { offset: 0, limite: 1000, filtro: { segmentos: ["empresa"], fontes: ["lp-kit"], criadoAte: "2026-08-16T13:00:00.000Z" } },
+      { offset: 1000, limite: 1000, filtro: { segmentos: ["empresa"], fontes: ["lp-kit"], criadoAte: "2026-08-16T13:00:00.000Z" } },
+      { offset: 0, limite: 1000, filtro: { segmentos: ["outro"] } },
+      { offset: 0, limite: 1000, filtro: undefined },
+      { offset: 1000, limite: 1000, filtro: undefined },
+    ]);
+  });
+});
 
 function campanhaAtiva(parcial: Partial<CampanhaDeMarketing> = {}): CampanhaDeMarketing {
   return {
