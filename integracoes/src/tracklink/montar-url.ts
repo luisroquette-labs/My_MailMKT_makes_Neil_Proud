@@ -66,6 +66,10 @@ interface LinkDoHtml {
 }
 
 const ELEMENTOS_DE_TEXTO = new Set(["script", "style", "textarea", "title"]);
+const ESPACOS = "\t\n\f\r ";
+const ESPACOS_E_BARRA = `${ESPACOS}/`;
+const FIM_DO_NOME = `${ESPACOS_E_BARRA}>=`;
+const FIM_DO_VALOR = `${ESPACOS}>`;
 const ENTIDADES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };
 
 function decodificarAtributo(valor: string): string {
@@ -94,11 +98,28 @@ function posicaoApos(html: string, padrao: RegExp, desde: number): number {
   return padrao.test(html) ? padrao.lastIndex : html.length;
 }
 
+function pular(html: string, desde: number, caracteres: string): number {
+  let posicao = desde;
+  while (posicao < html.length && caracteres.includes(html[posicao]!)) posicao += 1;
+  return posicao;
+}
+
+function ate(html: string, desde: number, caracteres: string): number {
+  let posicao = desde;
+  while (posicao < html.length && !caracteres.includes(html[posicao]!)) posicao += 1;
+  return posicao;
+}
+
+function fimDoValor(html: string, inicio: number): number {
+  const aspas = html[inicio];
+  if (aspas !== '"' && aspas !== "'") return ate(html, inicio, FIM_DO_VALOR);
+  const fim = html.indexOf(aspas, inicio + 1);
+  return fim === -1 ? html.length : fim + 1;
+}
+
 function localizarLinks(html: string): LinkDoHtml[] {
   const links: LinkDoHtml[] = [];
   const abertura = /<!--\[if\b[^\]]*\]>|<!--|<(\/?[a-z][^\t\n\f\r />]*)/gi;
-  const atributo =
-    /[\t\n\f\r /]*(=?[^\t\n\f\r />=]*)(?:[\t\n\f\r ]*=[\t\n\f\r ]*("[^"]*(?:"|$)|'[^']*(?:'|$)|[^\t\n\f\r "'>][^\t\n\f\r >]*)?)?/y;
 
   for (let m = abertura.exec(html); m; m = abertura.exec(html)) {
     const elemento = m[1]?.toLowerCase();
@@ -110,13 +131,18 @@ function localizarLinks(html: string): LinkDoHtml[] {
     let posicao = abertura.lastIndex;
     let href: LinkDoHtml | null = null;
     for (;;) {
-      atributo.lastIndex = posicao;
-      const a = atributo.exec(html);
-      if (!a) break;
-      posicao = atributo.lastIndex;
-      if (!a[1]) break;
-      if (href || a[1].toLowerCase() !== "href") continue;
-      const valor = a[2] ?? "";
+      const inicioNome = pular(html, posicao, ESPACOS_E_BARRA);
+      const fimNome = ate(html, html[inicioNome] === "=" ? inicioNome + 1 : inicioNome, FIM_DO_NOME);
+      posicao = fimNome;
+      const igual = pular(html, fimNome, ESPACOS);
+      let valor = "";
+      if (html[igual] === "=") {
+        const inicioValor = pular(html, igual + 1, ESPACOS);
+        posicao = fimDoValor(html, inicioValor);
+        valor = html.slice(inicioValor, posicao);
+      }
+      if (inicioNome === fimNome) break;
+      if (href || html.slice(inicioNome, fimNome).toLowerCase() !== "href") continue;
       const cru = /^["']/.test(valor) ? valor.slice(1, -1) : valor;
       href = { url: decodificarAtributo(cru).trim(), inicio: posicao - valor.length, fim: posicao };
     }
