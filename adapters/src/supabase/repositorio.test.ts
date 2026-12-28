@@ -82,6 +82,16 @@ describe("adapter supabase", () => {
     expect(range).toHaveBeenLastCalledWith(1000, 1999);
   });
 
+  it("lerLeads entrega a data do cadastro no campo createdAt", async () => {
+    const linha = {
+      id: "l1", email: "a@x.com", name: "Ana", segment: "empresa", source: "lp-kit",
+      createdAt: "2026-08-01T10:00:00+00:00",
+    };
+    const { client } = clientFake({ range: () => ({ data: [linha], error: null }) });
+    const { itens } = await criarAdapterSupabase(client).repo.lerLeads({ offset: 0, limite: 1000 });
+    expect(itens).toEqual([linha]);
+  });
+
   it("23505 vira duplicado", async () => {
     const { client } = clientFake({ insertError: { code: "23505", message: "duplicate" } });
     const { repo } = criarAdapterSupabase(client);
