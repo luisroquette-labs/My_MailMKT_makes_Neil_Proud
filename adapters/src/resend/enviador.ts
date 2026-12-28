@@ -3,7 +3,10 @@ import type { EmailParaEnviar, EnviadorDeEmail, ResultadoEnvio } from "@mymailmk
 
 export interface ClienteResend {
   emails: {
-    send(payload: Record<string, unknown>): Promise<{ id?: string; error?: unknown }>;
+    send(
+      payload: Record<string, unknown>,
+      options?: { idempotencyKey?: string },
+    ): Promise<{ id?: string; error?: unknown }>;
   };
 }
 
@@ -31,7 +34,7 @@ export function criarEnviadorResend(opts: OpcoesDoResend): EnviadorDeEmail {
             "List-Unsubscribe": `<mailto:${emailDeResposta}?subject=unsubscribe>, <${unsubscribeUrl}>`,
             "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
           },
-        });
+        }, { idempotencyKey: e.idempotencyKey });
         if (r.error) {
           return classificarErro(r.error);
         }

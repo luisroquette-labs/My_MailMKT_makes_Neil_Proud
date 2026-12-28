@@ -148,18 +148,20 @@ export function criarRunnerMailMkt(opts: {
 
         if (!ctx.fusivel.consumir()) break;
 
+        const nome = lead.name.trim().split(/\s+/)[0] ?? "";
+        const subject = content.subject
+          .replaceAll("{{lead.firstName}}", nome)
+          .replaceAll("{{lead.nome}}", nome);
         const html = renderEmail(
-          content,
-          lead.name.trim().split(/\s+/)[0] ?? "",
+          { ...content, subject },
+          nome,
           ctaUrl,
           mapaDoCorpo,
           opts.montarUrlDescadastro(email),
         );
         const saida = await enviarComOutbox(deps, {
           to: email,
-          subject: content.subject
-            .replaceAll("{{lead.firstName}}", lead.name.trim().split(/\s+/)[0] ?? "")
-            .replaceAll("{{lead.nome}}", lead.name.trim().split(/\s+/)[0] ?? ""),
+          subject,
           html,
           emailType,
           idempotencyKey,

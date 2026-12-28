@@ -25,6 +25,11 @@ export async function enviarComOutbox(
     return { resultado: "sem_fila", detalhe: "outbox recusou a reserva" };
   }
 
+  const reivindicado = await deps.fila.reivindicar(e.idempotencyKey);
+  if (!reivindicado) {
+    return { resultado: "sem_fila", detalhe: "outbox recusou a reivindicação" };
+  }
+
   const resultado = await deps.enviador.enviar(e);
   if (resultado === "entregue") {
     await deps.fila.concluir(e.idempotencyKey);

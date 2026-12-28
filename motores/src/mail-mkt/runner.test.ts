@@ -410,4 +410,39 @@ describe("REGRESSÃO lapidação L1", () => {
     expect(subjects.some((s) => s.startsWith("Olá Ana"))).toBe(true);
     expect(subjects.join("")).not.toContain("{{lead.firstName}}");
   });
+
+  it("título do HTML usa o assunto personalizado, com o nome escapado", async () => {
+    const { deps } = criarAdaptersMemoria();
+    deps.repo.lerLeads = async () => ({
+      itens: [
+        {
+          id: "x1",
+          email: "x@x.com",
+          name: "<b>Ana</b> Silva",
+          createdAt: "2026-08-10T00:00:00-03:00",
+        },
+      ],
+      temMais: false,
+      offset: 0,
+    });
+    const enviados: { subject: string; html: string }[] = [];
+    deps.enviador.enviar = async (e) => {
+      enviados.push(e);
+      return "entregue";
+    };
+    const runner = criarRunnerMailMkt({
+      ...base,
+      lerConteudo: async () => ({
+        subject: "Olá {{lead.firstName}}, {{lead.nome}}!",
+        corpo: "Corpo.",
+        ctaUrl: "https://exemplo.com.br/workshop",
+      }),
+    });
+    const throttle = carregarEstadoThrottle([], CONFIG_PADRAO.throttle, AGORA);
+    await runner(deps, ctx(throttle));
+    expect(enviados).toHaveLength(1);
+    expect(enviados[0]!.subject).toBe("Olá <b>Ana</b>, <b>Ana</b>!");
+    expect(enviados[0]!.html).toContain("Olá &lt;b&gt;Ana&lt;/b&gt;, &lt;b&gt;Ana&lt;/b&gt;!</h1>");
+    expect(enviados[0]!.html).not.toContain("{{lead.");
+  });
 });

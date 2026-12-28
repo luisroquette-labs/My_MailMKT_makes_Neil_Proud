@@ -3,5 +3,5 @@ import tsconfigPaths from "vite-tsconfig-paths";
 
 export default defineConfig({
   plugins: [tsconfigPaths()],
-  test: { include: ["nucleo/**/*.test.ts", "motores/**/*.test.ts", "integracoes/**/*.test.ts", "adapters/**/*.test.ts"] },
+  test: { include: ["nucleo/**/*.test.ts", "motores/**/*.test.ts", "integracoes/**/*.test.ts", "adapters/**/*.test.ts", "scripts/**/*.test.ts"] },
 });

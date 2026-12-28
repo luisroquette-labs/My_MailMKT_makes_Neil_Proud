@@ -211,7 +211,8 @@ async function validarCampanhaDeMarketing() {
   let campanha;
   try {
     campanha = JSON.parse(await readFile(file, "utf8"));
-  } catch {
+  } catch (error) {
+    if (error.code !== "ENOENT") errors.push(`campaign.json: ${error.message}`);
     return;
   }
 
