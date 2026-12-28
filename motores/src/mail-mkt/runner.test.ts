@@ -234,6 +234,16 @@ describe("REGRESSÃO review T20", () => {
     expect(r.pulados.find((p) => p.email === "ana@empresa.com.br")?.motivo).toBe("suprimido");
   });
 
+  it("sem campanha ativa na hora não lê supressões nem leads", async () => {
+    const { deps } = criarAdaptersMemoria();
+    const lerSupressoes = vi.spyOn(deps.repo, "lerSupressoes");
+    const runner = criarRunnerMailMkt({ ...base, lerCampanhasAtivas: async () => [] });
+    const throttle = carregarEstadoThrottle([], CONFIG_PADRAO.throttle, AGORA);
+    const r = await runner(deps, ctx(throttle));
+    expect(r.candidatos).toBe(0);
+    expect(lerSupressoes).not.toHaveBeenCalled();
+  });
+
   it("dry conta candidatos e NUNCA envia", async () => {
     const { deps, estado } = criarAdaptersMemoria();
     const runner = criarRunnerMailMkt(base);

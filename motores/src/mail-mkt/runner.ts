@@ -45,6 +45,7 @@ export function criarRunnerMailMkt(opts: {
     const campanhas = (await opts.lerCampanhasAtivas()).filter((c) =>
       estaAtivaNaHora(c, hora, dia, diaLocalISO),
     );
+    if (campanhas.length === 0) return resultado;
 
     const supressoes = await deps.repo.lerSupressoes();
 

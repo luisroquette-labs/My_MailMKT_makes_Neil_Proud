@@ -60,6 +60,7 @@ export async function retomarEmailsPendentes(
   agoraIso: string,
 ): Promise<{ retomadas: number; deadLetters: number }> {
   const pendentes = await deps.fila.listarPendentes();
+  if (pendentes.length === 0) return { retomadas: 0, deadLetters: 0 };
   const supressoes = await deps.repo.lerSupressoes();
   const agora = new Date(agoraIso).getTime();
   let retomadas = 0;
