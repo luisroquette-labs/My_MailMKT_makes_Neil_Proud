@@ -4,6 +4,12 @@ All notable changes to My_MailMKT_makes_Neil_Proud are recorded here.
 
 This project follows [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Removed
+
+- `registrarAbertura` and `registrarClique` left the `IntegracaoDeTracking` contract: they only wrote to the log and never stored an event. Send opens and clicks to the `RegistradorDeEventos` port.
+
 ## [2.0.0] - 2026-08-18
 
 ### Added

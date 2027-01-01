@@ -7,9 +7,6 @@ export interface IntegracaoDeTracking {
     destino: string;
     motor?: string;
   }): Promise<string>;
-
-  registrarAbertura(trackingId: string): Promise<void>;
-  registrarClique(trackingId: string, url: string): Promise<void>;
 }
 
 export interface OpcoesDeTracking {
@@ -66,21 +63,5 @@ export function criarIntegracaoDeTracking(
       }
       return `${opts.siteUrl}/t/${slug}`;
     },
-    async registrarAbertura(trackingId) {
-      await registrarEvento(opts, log, { trackingId, tipo: "abertura" });
-    },
-    async registrarClique(trackingId, url) {
-      await registrarEvento(opts, log, { trackingId, tipo: "clique", url });
-    },
   };
-}
-
-async function registrarEvento(
-  opts: OpcoesDeTracking,
-  log: (msg: string, meta?: unknown) => void,
-  ev: { trackingId: string; tipo: string; url?: string },
-): Promise<void> {
-  void opts;
-  void ev;
-  log("[tracklink] evento", ev);
 }

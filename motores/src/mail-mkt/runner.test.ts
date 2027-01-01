@@ -49,8 +49,6 @@ const conteudo: ConteudoDeEmail = {
 const trackingOk: IntegracaoDeTracking = {
   obterOuCriarLink: vi.fn(async (opts: { campanhaSlug: string }) =>
     `https://t.exemplo.com/${opts.campanhaSlug}`),
-  registrarAbertura: vi.fn(async () => {}),
-  registrarClique: vi.fn(async () => {}),
 };
 
 function ctx(throttle: EstadoThrottle) {
@@ -126,8 +124,6 @@ describe("runner mail mkt", () => {
       obterOuCriarLink: vi.fn(async () => {
         throw new Error("db down");
       }),
-      registrarAbertura: vi.fn(async () => {}),
-      registrarClique: vi.fn(async () => {}),
     };
     const runner = criarRunnerMailMkt({
       lerCampanhasAtivas: async () => [campanhaAtiva()],
