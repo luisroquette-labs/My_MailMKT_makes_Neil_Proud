@@ -1,3 +1,4 @@
+import { ordenarPorVez } from "./fila";
 import type {
   DependenciasDoNucleo,
   EstadoThrottle,
@@ -109,8 +110,35 @@ export function criarRunnerMailMkt(opts: {
         }
       }
 
-      for (const lead of alvos) {
-        if (ctx.fusivel.esgotado()) break;
+      let fila = alvos;
+      const limite = ctx.fusivel.restante?.() ?? ctx.config.fusivel.email;
+      if (limite > 0 && alvos.length > limite) {
+        try {
+          fila = await ordenarPorVez(deps.repo, campanha, alvos, limite, agora);
+        } catch (erro) {
+          deps.log("[alerta] histórico da campanha indisponível — envio segue na ordem padrão, sem rodízio", {
+            campanha: campanha.slug,
+            erro: erro instanceof Error ? erro.message : String(erro),
+          });
+        }
+      }
+
+      for (const [posicao, lead] of fila.entries()) {
+        if (ctx.fusivel.esgotado()) {
+          const deFora = fila.slice(posicao).filter((l) => {
+            const destino = l.email.trim().toLowerCase();
+            if (supressoes.has(destino)) return false;
+            return campanha.throttleExempt === true ||
+              podeReceber(ctx.throttle, destino, ctx.config.throttle, agora).permitido;
+          }).length;
+          if (deFora > 0) {
+            deps.log("[alerta] fusível esgotado — candidatos ficaram de fora desta rodada", {
+              campanha: campanha.slug,
+              deFora,
+            });
+          }
+          break;
+        }
 
         const email = lead.email.trim().toLowerCase();
 

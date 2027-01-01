@@ -19,7 +19,7 @@ export interface ContextoDoMotor {
   config: ConfigNurture;
   throttle: EstadoThrottle;
   horarioAlvo: string;
-  fusivel: { esgotado(): boolean; consumir(): boolean };
+  fusivel: { esgotado(): boolean; consumir(): boolean; restante?(): number };
   dry: boolean;
 }
 
@@ -89,6 +89,7 @@ export async function rodarDispatcher(
   let restante = config.fusivel.email;
   const fusivel = {
     esgotado: () => restante <= 0,
+    restante: () => restante,
     consumir: () => {
       if (restante <= 0) return false;
       restante -= 1;
