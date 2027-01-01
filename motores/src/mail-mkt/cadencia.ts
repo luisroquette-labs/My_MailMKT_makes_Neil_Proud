@@ -44,6 +44,16 @@ export function estaAtivaNaHora(
   return true;
 }
 
+export function intervaloCumprido(
+  intervalDays: number,
+  ultimaOcorrencia: string | null,
+  diaLocalISO: string,
+): boolean {
+  if (!ultimaOcorrencia) return true;
+  const dias = (Date.parse(diaLocalISO) - Date.parse(ultimaOcorrencia.slice(0, 10))) / (24 * 60 * 60 * 1000);
+  return dias >= intervalDays;
+}
+
 export function ocorrenciaId(
   c: CampanhaDeMarketing,
   horaLocal: string,

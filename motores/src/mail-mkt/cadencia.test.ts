@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { estaAtivaNaHora, ocorrenciaId, candidatos, type CampanhaDeMarketing } from "./cadencia";
+import { estaAtivaNaHora, intervaloCumprido, ocorrenciaId, candidatos, type CampanhaDeMarketing } from "./cadencia";
 import type { LeadNurture } from "@mymailmkt/nucleo";
 
 function campanha(parcial: Partial<CampanhaDeMarketing> = {}): CampanhaDeMarketing {
@@ -65,6 +65,24 @@ describe("estaAtivaNaHora", () => {
   it("REGRESSÃO: startDate no futuro não ativa (agendamento)", () => {
     expect(estaAtivaNaHora(campanha({ startDate: "2026-08-20" }), "10", 2, "2026-08-18")).toBe(false);
     expect(estaAtivaNaHora(campanha({ startDate: "2026-08-18" }), "10", 2, "2026-08-18")).toBe(true);
+  });
+});
+
+describe("intervaloCumprido", () => {
+  it.each([
+    ["7 dias", 7, "2026-08-11", "2026-08-18", "2026-08-17"],
+    ["14 dias", 14, "2026-08-04", "2026-08-18", "2026-08-17"],
+    ["30 dias, com virada de mês", 30, "2026-07-19", "2026-08-18", "2026-08-17"],
+    ["virada de fevereiro", 7, "2026-02-25", "2026-03-04", "2026-03-03"],
+    ["virada de ano", 7, "2026-12-28", "2027-01-04", "2027-01-03"],
+    ["ocorrência com hora", 7, "2026-08-11-23", "2026-08-18", "2026-08-17"],
+  ])("%s: libera no dia certo e segura na véspera", (_nome, dias, ultima, noDia, vespera) => {
+    expect(intervaloCumprido(dias, ultima, noDia)).toBe(true);
+    expect(intervaloCumprido(dias, ultima, vespera)).toBe(false);
+  });
+
+  it("primeira vez libera", () => {
+    expect(intervaloCumprido(30, null, "2026-08-18")).toBe(true);
   });
 });
 

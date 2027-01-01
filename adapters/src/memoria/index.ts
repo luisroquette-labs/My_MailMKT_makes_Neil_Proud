@@ -105,6 +105,14 @@ export function criarAdaptersMemoria(seed?: Seed): {
     async lerLogDeEnvio({ desde }) {
       return estado.logDeEnvio.filter((l) => l.sentAt >= desde);
     },
+    async lerUltimaOcorrencia({ prefixo, antesDe }) {
+      const ocorrencias = estado.logDeEnvio
+        .filter((l) => l.emailType.startsWith(prefixo))
+        .map((l) => l.emailType.slice(prefixo.length))
+        .filter((o) => /^\d{4}-\d{2}-\d{2}/.test(o) && o < antesDe)
+        .sort();
+      return ocorrencias.at(-1) ?? null;
+    },
     async reservarNoLog(r: ReservaLog) {
       const duplicado = estado.logDeEnvio.some(
         (l) => l.email === r.email && l.emailType === r.emailType,

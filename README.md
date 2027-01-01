@@ -185,7 +185,7 @@ One rule crosses all five stages: **the lead's inbox is not a volume target.** E
 
 **The 25-day sequence as data.** Ten messages — lessons, letters and echoes — D+0 to D+25, each format with a different job, so the list never reads as ten variations of the same sales email.
 
-**Real campaign cadence.** Per campaign: `send_hour`, `interval_days`, `weekdays`, `audience_filter` (segments, sources, minimum lead age), `throttle_exempt` — the fields the production system edits by screen, ported exactly.
+**Real campaign cadence.** Per campaign: `send_hour`, `interval_days`, `weekdays`, `audience_filter` (segments, sources, minimum lead age), `throttle_exempt` — the fields the production system edits by screen, ported exactly. `interval_days` counts calendar days in `America/Sao_Paulo` since the campaign's previous send date, for the campaign and not per lead; the weekday must also match, so Monday and Wednesday with an interval of 7 sends once a week.
 
 **Every CTA tracked.** Each marketing link ships as a `mailmkt-<slug>` tracking link under the sibling tracklink contract, with UTMs and click events; body links get per-destination slugs. Analytics never blocks delivery — a failed tracking write degrades to the raw URL and logs.
 
@@ -229,7 +229,7 @@ The other four ship as contracts and specs; mail_mkt is the complete reference i
 
 The nucleus is TypeScript with zero runtime dependencies. Every external system is a port — an interface the engine depends on, implemented by adaptors the engine never imports. Reading the ports is reading the architecture.
 
-**`RepositorioDeNurture`** — the data side. `lerLeads` is paginated (the reference PostgREST truncates raw selects at 1000 rows silently — a capped read here means leads beyond the cap silently stop receiving email, so pagination is mandatory, not an optimization). `lerSupressoes` returns the opt-out set and is paginated the same way. `lerLogDeEnvio` reads the send log for the throttle window. `reservarNoLog` inserts the durable reservation and reports `"ok" | "duplicado" | "erro"` — the unique violation is the dedupe that makes a double-send structurally impossible.
+**`RepositorioDeNurture`** — the data side. `lerLeads` is paginated (the reference PostgREST truncates raw selects at 1000 rows silently — a capped read here means leads beyond the cap silently stop receiving email, so pagination is mandatory, not an optimization). `lerSupressoes` returns the opt-out set and is paginated the same way. `lerLogDeEnvio` reads the send log for the throttle window. `lerUltimaOcorrencia` returns a campaign's last occurrence before today, for `interval_days`, and must throw when the read fails. `reservarNoLog` inserts the durable reservation and reports `"ok" | "duplicado" | "erro"` — the unique violation is the dedupe that makes a double-send structurally impossible.
 
 **`FilaOutbox`** — the durability side. `reservar` (new reservation, `false` when the key exists — the return value is honored, because discarding it would resend duplicates), `reivindicar` (claim an existing pending row with a lease), `concluir`, `liberar`, `listarPendentes` (for resume and dead-letter), `removerOrfas` (hard-delete never-attempted rows older than an hour), `descartar` (terminal dead-letter state).
 
@@ -295,6 +295,7 @@ This repository is a port of a production system. The fidelity contract states, 
 |---|---|
 | 1 email/lead/day + 20h minimum, shared across all motors in one round | `nucleo/src/throttle.ts` |
 | ONE cron; priority `mail_mkt > lancamento > esteira > digest > video_digest` | `nucleo/src/dispatcher.ts` |
+| `interval_days` > 1: the campaign runs only N or more calendar days after its previous send date, on an allowed weekday; a round already started today continues | `motores/src/mail-mkt/runner.ts` |
 | Hour-only comparison, truncated on purpose | `nucleo/src/agenda.ts` |
 | Rules in the database, merged over defaults; invalid falls back, never throws | `nucleo/src/config.ts` |
 | Durable outbox; ambiguous = fail closed, never resend in the round | `nucleo/src/outbox.ts` |

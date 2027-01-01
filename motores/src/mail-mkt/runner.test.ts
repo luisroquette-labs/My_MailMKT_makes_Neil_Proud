@@ -215,6 +215,108 @@ describe("runner mail mkt", () => {
   });
 });
 
+describe("intervalo da campanha", () => {
+  function cenario(campanhas: CampanhaDeMarketing[], historico: string[]) {
+    const { deps, estado } = criarAdaptersMemoria();
+    estado.logDeEnvio = historico.map((emailType) => ({
+      email: "antigo@empresa.com.br",
+      emailType,
+      sentAt: "2026-01-01T10:00:00-03:00",
+    }));
+    const mensagens: string[] = [];
+    deps.log = (m) => mensagens.push(m);
+    const runner = criarRunnerMailMkt({
+      lerCampanhasAtivas: async () => campanhas,
+      lerConteudo: async () => conteudo,
+      tracking: trackingOk,
+      siteUrl: "https://exemplo.com.br",
+      montarUrlDescadastro: (email: string) => `https://exemplo.com.br/unsubscribe?token=${email}`,
+    });
+    async function rodar(agoraIso: string, hora: string, dia: number, limite = Infinity) {
+      deps.relogio = { agoraIso: () => agoraIso, horaLocalHH: () => hora, diaDaSemanaLocal: () => dia };
+      let usados = 0;
+      const throttle = carregarEstadoThrottle([], CONFIG_PADRAO.throttle, agoraIso);
+      const r = await runner(deps, {
+        ...ctx(throttle),
+        fusivel: { esgotado: () => usados >= limite, consumir: () => ++usados <= limite },
+      });
+      return r.enviados;
+    }
+    return { deps, estado, mensagens, rodar };
+  }
+
+  it.each([
+    ["7 dias", 7, "2026-08-11", "2026-08-12"],
+    ["14 dias", 14, "2026-08-04", "2026-08-05"],
+    ["30 dias", 30, "2026-07-19", "2026-07-20"],
+  ])("%s: roda no prazo e não roda um dia antes", async (_nome, intervalDays, noPrazo, cedo) => {
+    const c = campanhaAtiva({ intervalDays });
+    expect(await cenario([c], [`mail_mkt_marketing-4-0_${noPrazo}`]).rodar(AGORA, "10", 2)).toBe(3);
+    expect(await cenario([c], [`mail_mkt_marketing-4-0_${cedo}`]).rodar(AGORA, "10", 2)).toBe(0);
+  });
+
+  it("segunda e quarta com intervalo 7 sai uma vez por semana", async () => {
+    const c = cenario([campanhaAtiva({ cadence: "weekly", weekdays: [1, 3], intervalDays: 7 })], []);
+    expect(await c.rodar("2026-08-17T10:00:00-03:00", "10", 1)).toBe(3);
+    expect(await c.rodar("2026-08-19T10:00:00-03:00", "10", 3)).toBe(0);
+    expect(await c.rodar("2026-08-24T10:00:00-03:00", "10", 1)).toBe(3);
+    expect(await c.rodar("2026-08-26T10:00:00-03:00", "10", 3)).toBe(0);
+  });
+
+  it("dia da semana continua valendo depois de cumprido o intervalo", async () => {
+    const c = cenario([campanhaAtiva({ weekdays: [1], intervalDays: 7 })], ["mail_mkt_marketing-4-0_2026-08-01"]);
+    expect(await c.rodar(AGORA, "10", 2)).toBe(0);
+  });
+
+  it("conta o dia de São Paulo, não o dia UTC", async () => {
+    const c = campanhaAtiva({ intervalDays: 7, sendHour: "22:00" });
+    const noite = "2026-08-19T01:30:00Z";
+    expect(await cenario([c], ["mail_mkt_marketing-4-0_2026-08-11"]).rodar(noite, "22", 2)).toBe(3);
+    expect(await cenario([c], ["mail_mkt_marketing-4-0_2026-08-12"]).rodar(noite, "22", 2)).toBe(0);
+  });
+
+  it("rodada parcial continua no mesmo dia e bloqueia só os dias seguintes", async () => {
+    const c = cenario([campanhaAtiva({ intervalDays: 7 })], ["mail_mkt_marketing-4-0_2026-08-11"]);
+    expect(await c.rodar(AGORA, "10", 2, 1)).toBe(1);
+    expect(await c.rodar("2026-08-18T10:30:00-03:00", "10", 2)).toBe(2);
+    expect(await c.rodar("2026-08-19T10:00:00-03:00", "10", 3)).toBe(0);
+  });
+
+  it("falha na leitura: só a campanha com intervalo para, e o erro é registrado", async () => {
+    const c = cenario(
+      [campanhaAtiva({ intervalDays: 7 }), campanhaAtiva({ id: "c2", slug: "diaria", intervalDays: 1 })],
+      [],
+    );
+    c.deps.repo.lerUltimaOcorrencia = async () => {
+      throw new Error("banco fora");
+    };
+    expect(await c.rodar(AGORA, "10", 2)).toBe(3);
+    expect(c.estado.logDeEnvio.every((l) => l.emailType.startsWith("mail_mkt_diaria_"))).toBe(true);
+    expect(c.mensagens.filter((m) => m.includes("leitura do último envio falhou"))).toHaveLength(1);
+  });
+
+  it("duas campanhas juntas: o envio de uma não conta para a outra", async () => {
+    const c = cenario(
+      [campanhaAtiva({ slug: "oferta", intervalDays: 7 }), campanhaAtiva({ id: "c2", slug: "oferta-2", intervalDays: 7 })],
+      ["mail_mkt_oferta-2_2026-08-17", "mail_mkt_oferta_extra_2026-08-17", "mail_mkt_oferta_2026-08-10"],
+    );
+    expect(await c.rodar(AGORA, "10", 2)).toBe(3);
+    const novos = c.estado.logDeEnvio.slice(3).map((l) => l.emailType);
+    expect([...new Set(novos)]).toEqual(["mail_mkt_oferta_2026-08-18"]);
+  });
+
+  it.each([
+    ["1", 1],
+    ["ausente", undefined as unknown as number],
+  ])("intervalo %s: roda todo dia e nem consulta o último envio", async (_nome, intervalDays) => {
+    const c = cenario([campanhaAtiva({ intervalDays })], ["mail_mkt_marketing-4-0_2026-08-17"]);
+    const leitura = vi.fn(async () => null);
+    c.deps.repo.lerUltimaOcorrencia = leitura;
+    expect(await c.rodar(AGORA, "10", 2)).toBe(3);
+    expect(leitura).toHaveBeenCalledTimes(0);
+  });
+});
+
 describe("REGRESSÃO review T20", () => {
   const base = {
     lerCampanhasAtivas: async () => [campanhaAtiva()],
