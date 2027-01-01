@@ -23,6 +23,7 @@ Run the stages in order. Every stage has a deterministic validator; nothing ship
 |---|---|
 | 1 email/lead/day + 20h minimum interval, shared across ALL motors in one round | `nucleo/src/throttle.ts` |
 | ONE cron; priority `mail_mkt > lancamento > esteira > digest > video_digest` | `nucleo/src/dispatcher.ts` |
+| `interval_days` > 1: calendar days since the campaign's previous send date (not per lead), and the weekday must match; a round already started today continues | `motores/src/mail-mkt/runner.ts` |
 | Hour-only comparison, truncated on purpose — a `:00` tick reaches `:30` defaults | `nucleo/src/agenda.ts` |
 | Rules in the database, merged over `CONFIG_PADRAO`; invalid falls back, never throws | `nucleo/src/config.ts` |
 | Durable outbox: reserve → send → complete; ambiguous = fail closed | `nucleo/src/outbox.ts` |

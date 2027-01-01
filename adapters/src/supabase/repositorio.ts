@@ -11,6 +11,13 @@ export interface ClienteSupabase {
     select(colunas?: string): {
       range(inicio: number, fim: number): Promise<{ data: unknown[] | null; error: { code?: string; message: string } | null }>;
       gte(coluna: string, valor: string): { range(inicio: number, fim: number): Promise<{ data: unknown[] | null; error: { code?: string; message: string } | null }> };
+      like(coluna: string, padrao: string): {
+        lt(coluna: string, valor: string): {
+          order(coluna: string, opcoes: { ascending: boolean }): {
+            limit(quantidade: number): Promise<{ data: unknown[] | null; error: { code?: string; message: string } | null }>;
+          };
+        };
+      };
     };
     insert(linha: unknown): {
       select(colunas: string): { single(): Promise<{ data: unknown | null; error: { code?: string; message: string } | null }> };
@@ -64,6 +71,21 @@ export function criarAdapterSupabase(client: ClienteSupabase): {
         if (data.length < 1000) break;
       }
       return linhas.map((l) => ({ email: l.to_email, emailType: l.email_type, sentAt: l.sent_at }));
+    },
+
+    async lerUltimaOcorrencia({ prefixo, antesDe }) {
+      const { data, error } = await client
+        .from("nurture_email_log")
+        .select("email_type")
+        .like("email_type", `${prefixo.replace(/[\\%_]/g, "\\$&")}____-__-__%`)
+        .lt("email_type", `${prefixo}${antesDe}`)
+        .order("sent_at", { ascending: false })
+        .limit(1);
+      if (error || !data) {
+        throw new Error(`leitura da última ocorrência falhou: ${error?.message ?? "resposta sem dados"}`);
+      }
+      const linha = (data as { email_type: string }[])[0];
+      return linha ? linha.email_type.slice(prefixo.length) : null;
     },
 
     async reservarNoLog(r: ReservaLog) {

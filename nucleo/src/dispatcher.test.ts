@@ -15,6 +15,7 @@ function deps(): DependenciasDoNucleo {
     lerLeads: async () => ({ itens: [], temMais: false, offset: 0 }),
     lerSupressoes: async () => new Set(),
     lerLogDeEnvio: async () => [],
+    lerUltimaOcorrencia: async () => null,
     reservarNoLog: async () => "ok",
   };
   const fila: FilaOutbox = {

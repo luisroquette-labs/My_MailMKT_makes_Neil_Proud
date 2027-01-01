@@ -63,6 +63,7 @@ export interface RepositorioDeNurture {
   lerLeads(opts: { offset: number; limite: number }): Promise<Pagina<LeadNurture>>;
   lerSupressoes(): Promise<Set<string>>;
   lerLogDeEnvio(opts: { desde: string }): Promise<LinhaLogDeEnvio[]>;
+  lerUltimaOcorrencia(opts: { prefixo: string; antesDe: string }): Promise<string | null>;
   reservarNoLog(r: ReservaLog): Promise<ResultadoReserva>;
 }
 

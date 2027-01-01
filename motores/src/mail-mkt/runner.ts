@@ -8,6 +8,7 @@ import { enviarComOutbox, podeReceber, aplicarEnvio, avaliarCopy } from "@mymail
 import type { IntegracaoDeTracking } from "@mymailmkt/integracoes";
 import { embrulharLinksDoHtml, hashCurtoDestino } from "@mymailmkt/integracoes";
 import { estaAtivaNaHora, ocorrenciaId, candidatos, type CampanhaDeMarketing } from "./cadencia";
+import { intervaloCumprido } from "./cadencia";
 
 
 export interface ConteudoDeEmail {
@@ -52,7 +53,21 @@ export function criarRunnerMailMkt(opts: {
 
     for (const campanha of campanhas) {
       const occId = ocorrenciaId(campanha, hora, diaLocalISO);
-      const emailType = `mail_mkt_${campanha.slug}_${occId}`;
+      const prefixo = `mail_mkt_${campanha.slug}_`;
+      const emailType = `${prefixo}${occId}`;
+
+      if (campanha.intervalDays > 1) {
+        try {
+          const ultima = await deps.repo.lerUltimaOcorrencia({ prefixo, antesDe: diaLocalISO });
+          if (!intervaloCumprido(campanha.intervalDays, ultima, diaLocalISO)) continue;
+        } catch (erro) {
+          deps.log("[alerta] leitura do último envio falhou — campanha não roda nesta rodada", {
+            campanha: campanha.slug,
+            erro: erro instanceof Error ? erro.message : String(erro),
+          });
+          continue;
+        }
+      }
 
       const content = await opts.lerConteudo(emailType);
       if (!content) continue;

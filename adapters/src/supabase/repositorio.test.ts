@@ -36,6 +36,40 @@ describe("adapter supabase", () => {
     expect(range).toHaveBeenLastCalledWith(1000, 1999);
   });
 
+  function clienteDeOcorrencia(resposta: { data: unknown[] | null; error: { message: string } | null }) {
+    const chamadas: unknown[][] = [];
+    const passo = (nome: string, proximo: unknown) => (...args: unknown[]) => {
+      chamadas.push([nome, ...args]);
+      return proximo;
+    };
+    const order = { limit: passo("limit", Promise.resolve(resposta)) };
+    const lt = { order: passo("order", order) };
+    const like = { lt: passo("lt", lt) };
+    const select = { like: passo("like", like) };
+    const client = { from: passo("from", { select: passo("select", select) }) } as unknown as ClienteSupabase;
+    return { repo: criarAdapterSupabase(client).repo, chamadas };
+  }
+
+  it("lerUltimaOcorrencia pede uma linha, só desta campanha e antes de hoje", async () => {
+    const { repo, chamadas } = clienteDeOcorrencia({ data: [{ email_type: "mail_mkt_a_b_2026-08-11" }], error: null });
+    expect(await repo.lerUltimaOcorrencia({ prefixo: "mail_mkt_a_b_", antesDe: "2026-08-18" })).toBe("2026-08-11");
+    expect(chamadas).toEqual([
+      ["from", "nurture_email_log"],
+      ["select", "email_type"],
+      ["like", "email_type", "mail\\_mkt\\_a\\_b\\_____-__-__%"],
+      ["lt", "email_type", "mail_mkt_a_b_2026-08-18"],
+      ["order", "sent_at", { ascending: false }],
+      ["limit", 1],
+    ]);
+  });
+
+  it("lerUltimaOcorrencia: sem envio devolve null e erro do banco lança", async () => {
+    const opts = { prefixo: "mail_mkt_a_", antesDe: "2026-08-18" };
+    expect(await clienteDeOcorrencia({ data: [], error: null }).repo.lerUltimaOcorrencia(opts)).toBe(null);
+    const comErro = clienteDeOcorrencia({ data: null, error: { message: "banco fora" } });
+    await expect(comErro.repo.lerUltimaOcorrencia(opts)).rejects.toThrow("banco fora");
+  });
+
   it("23505 vira duplicado", async () => {
     const { client } = clientFake({ insertError: { code: "23505", message: "duplicate" } });
     const { repo } = criarAdapterSupabase(client);
