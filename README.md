@@ -257,7 +257,7 @@ The complete journey of one campaign occurrence, in the exact order the code exe
 
 5. **One tracking link per occurrence.** The CTA resolves to a `mailmkt-<slug>` tracking link once per occurrence — never per lead, which would be redundant inserts. Body links get per-destination slugs (hash plus destination prefix), so two different article links never collapse into one.
 
-6. **Per lead:** suppress first (opt-outs are checked before anything is reserved), throttle second (unless the campaign is exempt), fuse third (`esgotado` before the reservation, `consumir` only after it succeeds — a duplicate must not burn a token).
+6. **Per lead:** suppress first (opt-outs are checked before anything is reserved), throttle second (unless the campaign is exempt), fuse third (`esgotado` before the reservation, `consumir` only after it succeeds — a duplicate must not burn a token). When the audience is larger than what is left of the fuse, whoever never received the campaign goes first, then whoever received it longest ago, and an `[alerta]` line says how many were left out of the round.
 
 7. **Reserve, then send.** The durable log reservation happens before the outbox; a unique violation means the email was already sent and the lead is skipped with `reserva_conflito`. Then the outbox runs reserve → send → complete, and `aplicarEnvio` mutates the shared throttle so the next motor in the round sees this send.
 
