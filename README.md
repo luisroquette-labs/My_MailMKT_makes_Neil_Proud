@@ -187,7 +187,7 @@ One rule crosses all five stages: **the lead's inbox is not a volume target.** E
 
 **Real campaign cadence.** Per campaign: `send_hour`, `interval_days`, `weekdays`, `audience_filter` (segments, sources, minimum lead age), `throttle_exempt` — the fields the production system edits by screen, ported exactly.
 
-**Every CTA tracked.** Each marketing link ships as a `mailmkt-<slug>` tracking link under the sibling tracklink contract, with UTMs and click events; body links get per-destination slugs. Analytics never blocks delivery — a failed tracking write degrades to the raw URL and logs.
+**Every CTA tracked.** Each marketing link ships as a `mailmkt-<slug>` tracking link under the sibling tracklink contract, with UTMs; body links get per-destination slugs. Analytics never blocks delivery — a failed tracking write degrades to the raw URL and logs.
 
 **LGPD by construction.** List-Unsubscribe (mailto + HTTPS) and one-click unsubscribe on every message, no exceptions; opt-outs checked by the runner and by the outbox resume path; suppression reads are paginated so the 1001st opt-out is honored like the first.
 
@@ -237,7 +237,7 @@ The nucleus is TypeScript with zero runtime dependencies. Every external system 
 
 **`Relogio`** — the wall clock. `agoraIso()`, `horaLocalHH()` (hour-only, truncated on purpose) and `diaDaSemanaLocal()` — all in `America/Sao_Paulo`. The engine never calls `Date#getHours()`, because the runtime is UTC and the schedule is not.
 
-**`RegistradorDeEventos`** — opens, clicks, conversions. Best-effort by contract: analytics never blocks delivery. The Supabase adaptor writes `nurture_email_events`; the demo records in memory.
+**`RegistradorDeEventos`** — opens, clicks, conversions. Best-effort by contract: analytics never blocks delivery. The Supabase adaptor writes `nurture_email_events`; the demo records in memory. This repository ships no open or click producer: the host application (pixel, redirect or provider webhook) must call this port, and the tracklink integration only creates links.
 
 The in-memory adaptors implement the same ports with deterministic fixtures and a fixed clock — the test suite and the dashboard demo run on them with nothing external. Swapping adaptors is the entire migration story.
 
